@@ -64,6 +64,18 @@ Here a brief explanation of the repository management:
 - GitFlow for branch management.
 - Pull Requests merged with Squash to avoid messy repo history a rebase is required before merging.
 
+Here the folder structure:
+
+- `cli`: contains the main source code for the CLI.
+- `docs`: contains the main documentation, will be deployed as GitHub Pages on release.
+- `event-connector`: contains the main software of the event connector.
+- `examples`: contains a set of example functions.
+- `infrastructure`: contains a subfolder for each set of infrastructure required to run the software.
+- `load-balancer`: contains the main source of the load balancer.
+- `registry`: contains the main source of the registry and function builder.
+- `runner`: contains the main source of the runner.
+- `runtime`: contains all the supported runtimes, there is a subfolder for each supported language.
+
 ## Contributions
 
 You are free to contribute to this project, as my first project let use this process (take it as progression over perfection):

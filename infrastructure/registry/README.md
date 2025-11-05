@@ -9,3 +9,13 @@ To deploy this template:
 docker compose create
 docker compose up
 ```
+
+To be able to use this registry you need to edit the file `/etc/docker/daemon.json` by adding the following configuration line:
+
+```json
+{
+    "insecure-registries": ["HOST_AND_PORT_OF_YOUR_REGISTRY"]
+}
+```
+
+If the file does not exists, create it.

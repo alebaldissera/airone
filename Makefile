@@ -1,15 +1,18 @@
+#!make
+include .env
 .ONESHELL:
 
-all: function-orchestrator runtime-all
+all: runner runtime-all example-all
 
-runtime-all: runtime-ts
+runtime-all: runtime-ts-docker
+
+example-all: example-hello-world
 
 clean:
-	rm orchestrator/orchestrator 2> /dev/null || true
 	rm -r runtime/ts/{node_modules,dist} 2> /dev/null || true
 
-function-orchestrator:
-	cd orchestrator
+runner:
+	cd runner
 	go build
 
 runtime-ts:
@@ -17,12 +20,12 @@ runtime-ts:
 	pnpm i
 	pnpm run build
 
-runtime-ts-docker:
+runtime-ts-docker: runtime-ts
 	cd runtime/ts
-	docker build -t 192.168.122.3:80/runtime/node:jod-0.0.0 .
-	docker push 192.168.122.3:80/runtime/node:jod-0.0.0
+	docker build --build-arg DOCKER_REGISTRY=$(DOCKER_REGISTRY) -t $(DOCKER_REGISTRY)/runtime/node:jod-0.0.0 .
+	docker push $(DOCKER_REGISTRY)/runtime/node:jod-0.0.0
 
 example-hello-world: runtime-ts-docker
 	cd examples/hello-world
-	docker build -t 192.168.122.3:80/examples/hello-world:latest .
-	docker push 192.168.122.3:80/examples/hello-world:latest
+	docker build --build-arg DOCKER_REGISTRY=$(DOCKER_REGISTRY) -t $(DOCKER_REGISTRY)/examples/hello-world:latest .
+	docker push $(DOCKER_REGISTRY)/examples/hello-world:latest

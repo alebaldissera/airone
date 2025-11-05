@@ -1,4 +1,3 @@
 orchestrator/orchestrator
 runtime/ts/dist
 **/node_modules
-vms

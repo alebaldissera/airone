@@ -112,6 +112,7 @@ func RefreshFunction(ctx context.Context) {
 		span.SetStatus(codes.Error, "Unable to read container list")
 		slog.ErrorContext(ctx, fmt.Sprintf("Unable to read container list\n%s", err.Error()))
 		log.Fatalln("Unable to read container list", err)
+
 	}
 
 	span.SetAttributes(attribute.Int("Found containers", len(containers)))
@@ -167,7 +168,7 @@ func LaunchFunction(containerId, name string) error {
 	}
 
 	// Start the container
-	log.Println("Start the container of function", name)
+	slog.Info("Start the container of function", name)
 	res := make(chan error)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -185,10 +186,10 @@ func LaunchFunction(containerId, name string) error {
 }
 
 func RegisterFunction(name string) (<-chan string, error) {
-	log.Println("Registering function", name)
+	slog.Info("Registering function", name)
 	f, ok := functions[name]
 	if !ok || f == nil {
-		log.Println("Invalid function")
+		slog.Error("Invalid function")
 		return nil, errors.New("Function not found")
 	}
 	f.IsReady = true
@@ -196,7 +197,7 @@ func RegisterFunction(name string) (<-chan string, error) {
 }
 
 func DeRegisterFunction(name string) {
-	log.Println("DeRegistering function", name)
+	slog.Info("DeRegistering function", name)
 	f := functions[name]
 	f.IsReady = false
 }
@@ -210,7 +211,7 @@ func InvokeFunction(name, id, payload string) (int32, error) {
 		go shutdownFunction(f) // Launch or reset the shutdown routine
 	} else {
 		f.ShutdownTimer.Reset(1 * time.Minute)
-		log.Println("Resetting shutdown timer for function", f.Name)
+		slog.Info("Resetting shutdown timer for function", f.Name)
 	}
 
 	event, _ := json.Marshal(invocationsmanager.InvocationEvent{
@@ -225,17 +226,17 @@ func InvokeFunction(name, id, payload string) (int32, error) {
 
 func shutdownFunction(f *Function) {
 	if f.ShutdownTimer != nil {
-		log.Printf("Resetting shutdown timer for function %s\n", f.Name)
+		slog.Info("Resetting shutdown timer for function %s\n", f.Name)
 		f.ShutdownTimer.Reset(1 * time.Minute)
 		return
 	}
 
-	log.Printf("Starting shutdown timer for function %s\n", f.Name)
+	slog.Info("Starting shutdown timer for function %s\n", f.Name)
 	f.ShutdownTimer = time.NewTimer(1 * time.Minute)
 
 	// Wait for the timer to tick
 	<-f.ShutdownTimer.C
-	log.Printf("Shutdown timer for function %s has ticked, stopping the container\n", f.Name)
+	slog.Info("Shutdown timer for function %s has ticked, stopping the container\n", f.Name)
 	f.IsReady = false
 	dockerClient.ContainerStop(context.Background(), f.ContainerId, container.StopOptions{})
 }

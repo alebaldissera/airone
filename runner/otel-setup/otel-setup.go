@@ -3,8 +3,10 @@ package otel_setup
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
@@ -45,8 +47,15 @@ func SetupOTelSDK(ctx context.Context) (func(context.Context) error, error) {
 	prop := NewPropagator()
 	otel.SetTextMapPropagator(prop)
 
+	rs, _ := resource.New(
+		context.Background(),
+		resource.WithAttributes(
+			semconv.ServiceNamespace("Airone"),
+			semconv.ServiceName("Runner"),
+		))
+
 	// Set up trace provider.
-	tracerProvider, err := NewTracerProvider()
+	tracerProvider, err := NewTracerProvider(rs)
 	// Tracer = tracerProvider.Tracer("github.com/alebaldissera/functions-orchestrator/runner")
 	if err != nil {
 		handleErr(err)
@@ -56,7 +65,7 @@ func SetupOTelSDK(ctx context.Context) (func(context.Context) error, error) {
 	otel.SetTracerProvider(tracerProvider)
 
 	// Set up meter provider.
-	meterProvider, err := NewMeterProvider()
+	meterProvider, err := NewMeterProvider(rs)
 	if err != nil {
 		handleErr(err)
 		return shutdown, err
@@ -65,13 +74,16 @@ func SetupOTelSDK(ctx context.Context) (func(context.Context) error, error) {
 	otel.SetMeterProvider(meterProvider)
 
 	// Set up logger provider.
-	loggerProvider, err := NewLoggerProvider()
+	loggerProvider, err := NewLoggerProvider(rs)
 	if err != nil {
 		handleErr(err)
 		return shutdown, err
 	}
 	shutdownFuncs = append(shutdownFuncs, loggerProvider.Shutdown)
 	global.SetLoggerProvider(loggerProvider)
+
+	logger := otelslog.NewLogger("airone-runner-logger")
+	slog.SetDefault(logger)
 
 	return shutdown, err
 }
@@ -83,7 +95,7 @@ func NewPropagator() propagation.TextMapPropagator {
 	)
 }
 
-func NewTracerProvider() (*trace.TracerProvider, error) {
+func NewTracerProvider(rs *resource.Resource) (*trace.TracerProvider, error) {
 	// traceExporter, err := stdouttrace.New(
 	// 	stdouttrace.WithPrettyPrint(),
 	// )
@@ -97,10 +109,6 @@ func NewTracerProvider() (*trace.TracerProvider, error) {
 		return nil, err
 	}
 
-	rs, _ := resource.New(
-		context.Background(),
-		resource.WithAttributes(semconv.ServiceNamespaceKey.String("Runner")))
-
 	tracerProvider := trace.NewTracerProvider(
 		trace.WithBatcher(traceExporter,
 			// Default is 5s. Set to 1s for demonstrative purposes.
@@ -109,7 +117,7 @@ func NewTracerProvider() (*trace.TracerProvider, error) {
 	return tracerProvider, nil
 }
 
-func NewMeterProvider() (*metric.MeterProvider, error) {
+func NewMeterProvider(rs *resource.Resource) (*metric.MeterProvider, error) {
 	// metricExporter, err := stdoutmetric.New()
 
 	metricExporter, err := otlpmetrichttp.New(context.Background(),
@@ -126,11 +134,11 @@ func NewMeterProvider() (*metric.MeterProvider, error) {
 		metric.WithReader(metric.NewPeriodicReader(metricExporter,
 			// Default is 1m. Set to 3s for demonstrative purposes.
 			metric.WithInterval(3*time.Second))),
-	)
+		metric.WithResource(rs))
 	return meterProvider, nil
 }
 
-func NewLoggerProvider() (*log.LoggerProvider, error) {
+func NewLoggerProvider(rs *resource.Resource) (*log.LoggerProvider, error) {
 	// logExporter, err := stdoutlog.New()
 	logExporter, err := otlploghttp.New(
 		context.Background(),
@@ -144,6 +152,7 @@ func NewLoggerProvider() (*log.LoggerProvider, error) {
 
 	loggerProvider := log.NewLoggerProvider(
 		log.WithProcessor(log.NewBatchProcessor(logExporter)),
+		log.WithResource(rs),
 	)
 
 	return loggerProvider, nil

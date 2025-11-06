@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	funcmanager "github.com/alebaldissera/functions-orchestrator/runner/func-manager"
-	invocationsmanager "github.com/alebaldissera/functions-orchestrator/runner/invocations-manager"
+	funcmanager "github.com/alebaldissera/airone/runner/func-manager"
+	invocationsmanager "github.com/alebaldissera/airone/runner/invocations-manager"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"

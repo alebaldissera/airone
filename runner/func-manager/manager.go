@@ -24,7 +24,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	invocationsmanager "github.com/alebaldissera/functions-orchestrator/runner/invocations-manager"
+	invocationsmanager "github.com/alebaldissera/airone/runner/invocations-manager"
 )
 
 type Function struct {
@@ -104,7 +104,7 @@ func RefreshFunction(ctx context.Context) {
 	containers, err := dockerClient.ContainerList(context.Background(), container.ListOptions{
 		All: true,
 		Filters: filters.NewArgs(
-			filters.Arg("label", "com.github.alebaldissera.functions-orchestrator.function"),
+			filters.Arg("label", "com.github.alebaldissera.airone.function"),
 		),
 	})
 
@@ -130,11 +130,11 @@ func RefreshFunction(ctx context.Context) {
 	})
 
 	for _, c := range containers {
-		name := c.Labels["com.github.alebaldissera.functions-orchestrator.name"]
+		name := c.Labels["com.github.alebaldissera.airone.name"]
 
 		// Parse the timeout or fallback to 30s
 		timeout := func() int32 {
-			if n, err := strconv.Atoi(c.Labels["com.github.alebaldissera.functions-orchestrator.timeout"]); err == nil {
+			if n, err := strconv.Atoi(c.Labels["com.github.alebaldissera.airone.timeout"]); err == nil {
 				return int32(n)
 			} else {
 				return 30

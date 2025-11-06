@@ -9,9 +9,9 @@ import (
 	"os"
 	"os/signal"
 
-	funcmanager "github.com/alebaldissera/functions-orchestrator/runner/func-manager"
-	"github.com/alebaldissera/functions-orchestrator/runner/handler"
-	otel_setup "github.com/alebaldissera/functions-orchestrator/runner/otel-setup"
+	funcmanager "github.com/alebaldissera/airone/runner/func-manager"
+	"github.com/alebaldissera/airone/runner/handler"
+	otel_setup "github.com/alebaldissera/airone/runner/otel-setup"
 )
 
 func run(noDocker bool) error {

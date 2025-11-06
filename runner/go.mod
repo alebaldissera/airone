@@ -1,4 +1,4 @@
-module github.com/alebaldissera/functions-orchestrator/runner
+module github.com/alebaldissera/airone/runner
 
 go 1.25.2
 

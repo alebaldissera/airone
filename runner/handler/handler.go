@@ -91,6 +91,7 @@ func HandleInvokeFunction(res http.ResponseWriter, req *http.Request) {
 	defer invocationsmanager.DeleteInvocation(invocation.Id)
 
 	timeout, err := funcmanager.InvokeFunction(funcName, invocation.Id, body.Payload)
+	slog.DebugContext(ctx, fmt.Sprintf("Function %s has %ds timeout", funcName, timeout))
 	if err != nil {
 		fmt.Println(err)
 		span.SetStatus(codes.Error, "Unable to invoke function")
@@ -107,17 +108,17 @@ func HandleInvokeFunction(res http.ResponseWriter, req *http.Request) {
 	res.Header().Set("Connection", "keep-alive")
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
+	defer cancel()
 
 	select {
 	case response := <-invocation.Result:
-		cancel() // stop the timeout
 		res.WriteHeader(http.StatusOK)
 		res.Write([]byte(response))
 		span.SetStatus(codes.Ok, "Function executed successfully")
 	case <-timeoutCtx.Done():
 		span.SetStatus(codes.Error, "Timeout")
-		cancel()
 		res.WriteHeader(http.StatusInternalServerError)
+		res.Write([]byte("function timeout"))
 		return
 	}
 }

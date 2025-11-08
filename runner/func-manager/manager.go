@@ -147,7 +147,7 @@ func RefreshFunction(ctx context.Context) {
 			Address:       "",
 			ContainerId:   uuid,
 			IsReady:       false,
-			InvokeChannel: make(chan string),
+			InvokeChannel: nil,
 			Timeout:       timeout,
 			ShutdownTimer: nil,
 		}
@@ -192,6 +192,7 @@ func RegisterFunction(name string) (<-chan string, error) {
 		return nil, errors.New("Function not found")
 	}
 	f.IsReady = true
+	f.InvokeChannel = make(chan string)
 	return f.InvokeChannel, nil
 }
 
@@ -199,6 +200,8 @@ func DeRegisterFunction(name string) {
 	slog.Info(fmt.Sprintf("DeRegistering function %s", name))
 	f := functions[name]
 	f.IsReady = false
+	close(f.InvokeChannel)
+	f.InvokeChannel = nil
 }
 
 func InvokeFunction(name, id, payload string) (int32, error) {
@@ -223,7 +226,16 @@ func InvokeFunction(name, id, payload string) (int32, error) {
 		Payload: payload,
 	})
 
+	slog.Info(fmt.Sprintf("Sending invoke event for function %s", f.Name))
+
+	if f.InvokeChannel == nil {
+		slog.Error("No listener for function " + f.Name)
+		return -1, errors.New("no listener for function " + f.Name)
+	}
+
 	f.InvokeChannel <- string(event)
+
+	slog.Info(fmt.Sprintf("Sent invoke event for function %s", f.Name))
 
 	return f.Timeout, nil
 }

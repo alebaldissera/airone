@@ -29,3 +29,8 @@ example-hello-world: runtime-ts-docker
 	cd examples/hello-world
 	docker build --build-arg DOCKER_REGISTRY=$(DOCKER_REGISTRY) -t $(DOCKER_REGISTRY)/examples/hello-world:latest .
 	docker push $(DOCKER_REGISTRY)/examples/hello-world:latest
+
+deploy-example-hello-world: example-hello-world
+	docker container stop example-hello-world | true
+	docker container rm example-hello-world | true
+	docker create --name example-hello-world -l com.github.alebaldissera.airone.function -l com.github.alebaldissera.airone.name="hello-world" -l com.github.alebaldissera.airone.timeout=30 -e HOST=$(DOCKER_INTERFACE) -e PORT=8080 -e FUNCTION_NAME=hello-world $(DOCKER_REGISTRY)/examples/hello-world:latest

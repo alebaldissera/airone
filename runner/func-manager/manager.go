@@ -112,7 +112,6 @@ func RefreshFunction(ctx context.Context) {
 		span.SetStatus(codes.Error, "Unable to read container list")
 		slog.ErrorContext(ctx, fmt.Sprintf("Unable to read container list\n%s", err.Error()))
 		log.Fatalln("Unable to read container list", err)
-
 	}
 
 	span.SetAttributes(attribute.Int("Found containers", len(containers)))
@@ -168,7 +167,7 @@ func LaunchFunction(containerId, name string) error {
 	}
 
 	// Start the container
-	slog.Info("Start the container of function", name)
+	slog.Info(fmt.Sprintf("Start the container of function %s", name))
 	res := make(chan error)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -186,7 +185,7 @@ func LaunchFunction(containerId, name string) error {
 }
 
 func RegisterFunction(name string) (<-chan string, error) {
-	slog.Info("Registering function", name)
+	slog.Info(fmt.Sprintf("Registering function %s", name))
 	f, ok := functions[name]
 	if !ok || f == nil {
 		slog.Error("Invalid function")
@@ -197,13 +196,18 @@ func RegisterFunction(name string) (<-chan string, error) {
 }
 
 func DeRegisterFunction(name string) {
-	slog.Info("DeRegistering function", name)
+	slog.Info(fmt.Sprintf("DeRegistering function %s", name))
 	f := functions[name]
 	f.IsReady = false
 }
 
 func InvokeFunction(name, id, payload string) (int32, error) {
-	f := functions[name]
+	f, ok := functions[name]
+	if !ok || f == nil {
+		slog.Error(fmt.Sprintf("No function called %s found", name))
+		return -1, errors.New("function not found")
+	}
+
 	if !f.IsReady {
 		if err := LaunchFunction(f.ContainerId, f.Name); err != nil {
 			return -1, err
@@ -211,7 +215,7 @@ func InvokeFunction(name, id, payload string) (int32, error) {
 		go shutdownFunction(f) // Launch or reset the shutdown routine
 	} else {
 		f.ShutdownTimer.Reset(1 * time.Minute)
-		slog.Info("Resetting shutdown timer for function", f.Name)
+		slog.Info(fmt.Sprintf("Resetting shutdown timer for function %s", f.Name))
 	}
 
 	event, _ := json.Marshal(invocationsmanager.InvocationEvent{
@@ -226,17 +230,17 @@ func InvokeFunction(name, id, payload string) (int32, error) {
 
 func shutdownFunction(f *Function) {
 	if f.ShutdownTimer != nil {
-		slog.Info("Resetting shutdown timer for function %s\n", f.Name)
+		slog.Info(fmt.Sprintf("Resetting shutdown timer for function %s", f.Name))
 		f.ShutdownTimer.Reset(1 * time.Minute)
 		return
 	}
 
-	slog.Info("Starting shutdown timer for function %s\n", f.Name)
+	slog.Info(fmt.Sprintf("Starting shutdown timer for function %s", f.Name))
 	f.ShutdownTimer = time.NewTimer(1 * time.Minute)
 
 	// Wait for the timer to tick
 	<-f.ShutdownTimer.C
-	slog.Info("Shutdown timer for function %s has ticked, stopping the container\n", f.Name)
+	slog.Info(fmt.Sprintf("Shutdown timer for function %s has ticked, stopping the container", f.Name))
 	f.IsReady = false
 	dockerClient.ContainerStop(context.Background(), f.ContainerId, container.StopOptions{})
 }

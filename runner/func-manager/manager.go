@@ -32,6 +32,7 @@ type Function struct {
 	Address       string
 	ContainerId   string
 	IsReady       bool
+	ReadySignal   chan interface{}
 	InvokeChannel chan string
 	Timeout       int32
 	ShutdownTimer *time.Timer
@@ -71,6 +72,7 @@ func Init(noDocker bool) *client.Client {
 			Address:       "",
 			ContainerId:   "",
 			IsReady:       false,
+			ReadySignal:   make(chan interface{}),
 			InvokeChannel: make(chan string),
 			Timeout:       30,
 		}
@@ -98,7 +100,7 @@ func Init(noDocker bool) *client.Client {
 
 func RefreshFunction(ctx context.Context) {
 	// reads all the function form docker and upload the local struct
-	_, span := tracer.Start(ctx, "Refresh functions")
+	ctx, span := tracer.Start(ctx, "Refresh functions")
 	defer span.End()
 	span.AddEvent("Listing function")
 	containers, err := dockerClient.ContainerList(context.Background(), container.ListOptions{
@@ -147,6 +149,7 @@ func RefreshFunction(ctx context.Context) {
 			Address:       "",
 			ContainerId:   uuid,
 			IsReady:       false,
+			ReadySignal:   make(chan interface{}),
 			InvokeChannel: nil,
 			Timeout:       timeout,
 			ShutdownTimer: nil,
@@ -176,11 +179,17 @@ func LaunchFunction(containerId, name string) error {
 		res <- dockerClient.ContainerStart(ctx, containerId, container.StartOptions{})
 	}()
 
-	select {
-	case <-ctx.Done():
-		return errors.New("unable to start container")
-	case err := <-res:
-		return err
+	for {
+		select {
+		case <-ctx.Done():
+			return errors.New("start container timeout")
+		case err := <-res:
+			if err != nil {
+				return err
+			}
+		case <-functions[name].ReadySignal:
+			return nil
+		}
 	}
 }
 
@@ -192,6 +201,7 @@ func RegisterFunction(name string) (<-chan string, error) {
 		return nil, errors.New("Function not found")
 	}
 	f.IsReady = true
+	f.ReadySignal <- nil
 	f.InvokeChannel = make(chan string)
 	return f.InvokeChannel, nil
 }
@@ -199,8 +209,8 @@ func RegisterFunction(name string) (<-chan string, error) {
 func DeRegisterFunction(name string) {
 	slog.Info(fmt.Sprintf("DeRegistering function %s", name))
 	f := functions[name]
-	f.IsReady = false
 	close(f.InvokeChannel)
+	f.IsReady = false
 	f.InvokeChannel = nil
 }
 
@@ -212,6 +222,7 @@ func InvokeFunction(name, id, payload string) (int32, error) {
 	}
 
 	if !f.IsReady {
+		slog.Info("Launching function " + name)
 		if err := LaunchFunction(f.ContainerId, f.Name); err != nil {
 			return -1, err
 		}

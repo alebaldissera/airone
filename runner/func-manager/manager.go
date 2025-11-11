@@ -91,14 +91,14 @@ func Init(noDocker bool) *client.Client {
 		}
 
 		dockerClient = client
-		span.End()
 
-		RefreshFunction(ctx)
+		// RefreshFunction(ctx)
 
 		return client
 	}
 }
 
+// This function may be removed after a good test of the function statelessness
 func RefreshFunction(ctx context.Context) {
 	// reads all the function form docker and upload the local struct
 	ctx, span := tracer.Start(ctx, "Refresh functions")
@@ -215,16 +215,65 @@ func DeRegisterFunction(name string) {
 	f.InvokeChannel = nil
 }
 
+func LookupDockerContainer(name string) (*Function, error) {
+	ctx, span := tracer.Start(context.Background(), "Refresh functions")
+	defer span.End()
+	span.AddEvent("Listing function")
+	containers, err := dockerClient.ContainerList(context.Background(), container.ListOptions{
+		All: true,
+		Filters: filters.NewArgs(
+			filters.Arg("label", constants.DOCKER_LABEL_FUNCTION),
+			filters.Arg("label", fmt.Sprintf("%s=%s", constants.DOCKER_LABEL_FUNCTION_NAME, name)),
+		),
+	})
+
+	if err != nil {
+		span.SetStatus(codes.Error, "Unable to read container list")
+		slog.ErrorContext(ctx, fmt.Sprintf("Unable to read container list\n%s", err.Error()))
+		log.Fatalln("Unable to read container list", err)
+	}
+
+	if len(containers) != 1 {
+		span.SetStatus(codes.Error, "No matching container found")
+		slog.ErrorContext(ctx, fmt.Sprintf("No matching container found. Found %d container(s)", len(containers)))
+		return nil, errors.New("unable to read container list")
+	}
+
+	timeout, err := strconv.Atoi(containers[0].Labels[constants.DOCKER_LABEL_FUNCTION_TIMEOUT])
+	if err != nil {
+		timeout = 30
+		slog.ErrorContext(ctx, "unable to parse timeout, fallback to default")
+	}
+
+	functions[name] = &Function{
+		Name:          name,
+		Address:       "",
+		ContainerId:   containers[0].ID,
+		IsReady:       false,
+		ReadySignal:   make(chan interface{}),
+		InvokeChannel: nil,
+		Timeout:       int32(timeout),
+		ShutdownTimer: nil,
+	}
+
+	return functions[name], nil
+}
+
 func InvokeFunction(name, id, payload string) (int32, error) {
 	f, ok := functions[name]
 	if !ok || f == nil {
-		slog.Error(fmt.Sprintf("No function called %s found", name))
-		return -1, errors.New("function not found")
+		if function, err := LookupDockerContainer(name); err != nil {
+			slog.Error(fmt.Sprintf("No function called %s found", name))
+			return -1, errors.New("function not found")
+		} else {
+			f = function
+		}
 	}
 
 	if !f.IsReady {
 		slog.Info("Launching function " + name)
 		if err := LaunchFunction(f.ContainerId, f.Name); err != nil {
+			delete(functions, name)
 			return -1, err
 		}
 		go shutdownFunction(f) // Launch or reset the shutdown routine
@@ -267,6 +316,7 @@ func shutdownFunction(f *Function) {
 	slog.Info(fmt.Sprintf("Shutdown timer for function %s has ticked, stopping the container", f.Name))
 	f.IsReady = false
 	dockerClient.ContainerStop(context.Background(), f.ContainerId, container.StopOptions{})
+	delete(functions, f.Name)
 }
 
 func ToList() iter.Seq[*Function] {

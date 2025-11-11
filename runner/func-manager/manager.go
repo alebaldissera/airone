@@ -24,6 +24,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/alebaldissera/airone/runner/constants"
 	invocationsmanager "github.com/alebaldissera/airone/runner/invocations-manager"
 )
 
@@ -54,8 +55,8 @@ var tracer trace.Tracer
 var meter metric.Meter
 
 func Init(noDocker bool) *client.Client {
-	tracer = otel.GetTracerProvider().Tracer("Function manager")
-	meter = otel.GetMeterProvider().Meter("Function Manager")
+	tracer = otel.GetTracerProvider().Tracer(constants.OTEL_SERVICE_FUNCTION_MANAGER)
+	meter = otel.GetMeterProvider().Meter(constants.OTEL_SERVICE_FUNCTION_MANAGER)
 
 	ctx, span := tracer.Start(context.Background(), "Init module")
 	defer span.End()
@@ -106,7 +107,7 @@ func RefreshFunction(ctx context.Context) {
 	containers, err := dockerClient.ContainerList(context.Background(), container.ListOptions{
 		All: true,
 		Filters: filters.NewArgs(
-			filters.Arg("label", "com.github.alebaldissera.airone.function"),
+			filters.Arg("label", constants.DOCKER_LABEL_FUNCTION),
 		),
 	})
 
@@ -132,11 +133,11 @@ func RefreshFunction(ctx context.Context) {
 	})
 
 	for _, c := range containers {
-		name := c.Labels["com.github.alebaldissera.airone.name"]
+		name := c.Labels[constants.DOCKER_LABEL_FUNCTION_NAME]
 
 		// Parse the timeout or fallback to 30s
 		timeout := func() int32 {
-			if n, err := strconv.Atoi(c.Labels["com.github.alebaldissera.airone.timeout"]); err == nil {
+			if n, err := strconv.Atoi(c.Labels[constants.DOCKER_LABEL_FUNCTION_TIMEOUT]); err == nil {
 				return int32(n)
 			} else {
 				return 30

@@ -3,9 +3,11 @@ package otel_setup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/alebaldissera/airone/runner/constants"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
@@ -50,8 +52,8 @@ func SetupOTelSDK(ctx context.Context) (func(context.Context) error, error) {
 	rs, _ := resource.New(
 		context.Background(),
 		resource.WithAttributes(
-			semconv.ServiceNamespace("Airone"),
-			semconv.ServiceName("Runner"),
+			semconv.ServiceNamespace(constants.OTEL_SERVICE_NAMESPACE),
+			semconv.ServiceName(constants.OTEL_SERVICE_NAME),
 		))
 
 	// Set up trace provider.
@@ -82,7 +84,7 @@ func SetupOTelSDK(ctx context.Context) (func(context.Context) error, error) {
 	shutdownFuncs = append(shutdownFuncs, loggerProvider.Shutdown)
 	global.SetLoggerProvider(loggerProvider)
 
-	logger := otelslog.NewLogger("airone-runner-logger")
+	logger := otelslog.NewLogger(fmt.Sprintf("%s-%s-logger", constants.OTEL_SERVICE_NAMESPACE, constants.OTEL_SERVICE_NAME))
 	slog.SetDefault(logger)
 
 	return shutdown, err

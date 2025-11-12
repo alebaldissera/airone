@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/docker/docker/api/types/container"
@@ -26,19 +27,22 @@ import (
 
 	"github.com/alebaldissera/airone/runner/constants"
 	invocationsmanager "github.com/alebaldissera/airone/runner/invocations-manager"
+	"github.com/alebaldissera/airone/runner/observer"
 )
 
+// Function structure contains useful information and structure to manage a function
 type Function struct {
 	Name          string
 	Address       string
 	ContainerId   string
 	IsReady       bool
-	ReadySignal   chan interface{}
+	ReadySignal   *observer.Subject[struct{}]
 	InvokeChannel chan string
 	Timeout       int32
 	ShutdownTimer *time.Timer
 }
 
+// Stringify a Function
 func (f *Function) ToString() string {
 	return fmt.Sprintf(
 		"Function{\n\tName: %s\n\tContainerId: %s\n\tTimeout: %d\n}\n",
@@ -49,11 +53,15 @@ func (f *Function) ToString() string {
 }
 
 var functions = make(map[string]*Function)
+var startLock sync.Mutex
 var dockerClient *client.Client
 var dockerDisabled bool
 var tracer trace.Tracer
 var meter metric.Meter
 
+// Initialize the function manager module
+//
+// The noDocker flag disable docker daemon connection and uses a test function that should be deployed and started manually
 func Init(noDocker bool) *client.Client {
 	tracer = otel.GetTracerProvider().Tracer(constants.OTEL_SERVICE_FUNCTION_MANAGER)
 	meter = otel.GetMeterProvider().Meter(constants.OTEL_SERVICE_FUNCTION_MANAGER)
@@ -73,7 +81,7 @@ func Init(noDocker bool) *client.Client {
 			Address:       "",
 			ContainerId:   "",
 			IsReady:       false,
-			ReadySignal:   make(chan interface{}),
+			ReadySignal:   &observer.Subject[struct{}]{},
 			InvokeChannel: make(chan string),
 			Timeout:       30,
 		}
@@ -150,7 +158,7 @@ func RefreshFunction(ctx context.Context) {
 			Address:       "",
 			ContainerId:   uuid,
 			IsReady:       false,
-			ReadySignal:   make(chan interface{}),
+			ReadySignal:   &observer.Subject[struct{}]{},
 			InvokeChannel: nil,
 			Timeout:       timeout,
 			ShutdownTimer: nil,
@@ -165,6 +173,7 @@ func RefreshFunction(ctx context.Context) {
 	tbl.Print()
 }
 
+// Start a stopped container and wait for it be be ready
 func LaunchFunction(containerId, name string) error {
 	if dockerDisabled {
 		return errors.New("docker is disable, start the function manually")
@@ -173,6 +182,11 @@ func LaunchFunction(containerId, name string) error {
 	// Start the container
 	slog.Info(fmt.Sprintf("Start the container of function %s", name))
 	res := make(chan error)
+	ready := make(chan struct{})
+	defer close(ready)
+
+	functions[name].ReadySignal.AddObserver(ready)
+	defer functions[name].ReadySignal.RemoveObserver(ready)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -188,12 +202,13 @@ func LaunchFunction(containerId, name string) error {
 			if err != nil {
 				return err
 			}
-		case <-functions[name].ReadySignal:
+		case <-ready:
 			return nil
 		}
 	}
 }
 
+// Register a function as ready, send a ready signal, and return the invoke channel
 func RegisterFunction(name string) (<-chan string, error) {
 	slog.Info(fmt.Sprintf("Registering function %s", name))
 	f, ok := functions[name]
@@ -202,7 +217,7 @@ func RegisterFunction(name string) (<-chan string, error) {
 		return nil, errors.New("Function not found")
 	}
 	f.IsReady = true
-	f.ReadySignal <- nil
+	f.ReadySignal.Notify(struct{}{})
 	f.InvokeChannel = make(chan string)
 	return f.InvokeChannel, nil
 }
@@ -218,6 +233,7 @@ func DeRegisterFunction(name string) {
 func LookupDockerContainer(name string) (*Function, error) {
 	ctx, span := tracer.Start(context.Background(), "Refresh functions")
 	defer span.End()
+
 	span.AddEvent("Listing function")
 	containers, err := dockerClient.ContainerList(context.Background(), container.ListOptions{
 		All: true,
@@ -250,7 +266,7 @@ func LookupDockerContainer(name string) (*Function, error) {
 		Address:       "",
 		ContainerId:   containers[0].ID,
 		IsReady:       false,
-		ReadySignal:   make(chan interface{}),
+		ReadySignal:   &observer.Subject[struct{}]{},
 		InvokeChannel: nil,
 		Timeout:       int32(timeout),
 		ShutdownTimer: nil,
@@ -260,6 +276,8 @@ func LookupDockerContainer(name string) (*Function, error) {
 }
 
 func InvokeFunction(name, id, payload string) (int32, error) {
+	// Lock the memory access so that the maps of running function is consistent on all goroutines
+	startLock.Lock()
 	f, ok := functions[name]
 	if !ok || f == nil {
 		if function, err := LookupDockerContainer(name); err != nil {
@@ -269,6 +287,7 @@ func InvokeFunction(name, id, payload string) (int32, error) {
 			f = function
 		}
 	}
+	startLock.Unlock()
 
 	if !f.IsReady {
 		slog.Info("Launching function " + name)

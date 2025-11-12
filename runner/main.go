@@ -42,7 +42,7 @@ func run(noDocker bool) error {
 	srvErr := make(chan error, 1)
 	go func() {
 
-		http.HandleFunc("/events/{name}", handler.HandleFunctionEvents)
+		http.HandleFunc("/functions/{name}/events", handler.HandleFunctionEvents)
 		http.HandleFunc("POST /functions/{name}/invoke", handler.HandleInvokeFunction)
 		http.HandleFunc("POST /invocations/{id}/result", handler.HandleFunctionResponse)
 

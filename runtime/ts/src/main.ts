@@ -23,7 +23,7 @@ if (!process.env.FUNCTION_NAME) {
 }
 
 const endpoint = `http://${process.env.HOST}:${process.env.PORT ?? "8080"}`;
-const es: EventSource = new EventSource(`${endpoint}/events/${process.env.FUNCTION_NAME}`);
+const es: EventSource = new EventSource(`${endpoint}/functions/${process.env.FUNCTION_NAME}/events`);
 
 es.addEventListener('open', ()=> {
     console.log('Connected to server');

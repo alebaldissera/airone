@@ -11,6 +11,7 @@ import (
 
 	funcmanager "github.com/alebaldissera/airone/runner/func-manager"
 	invocationsmanager "github.com/alebaldissera/airone/runner/invocations-manager"
+	"github.com/alebaldissera/airone/runner/types"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -20,18 +21,22 @@ func HandleFunctionEvents(res http.ResponseWriter, req *http.Request) {
 	tracer := otel.GetTracerProvider().Tracer("github.com/alebaldissera/airone/runner")
 	ctx, span := tracer.Start(req.Context(), "Handle function event")
 	defer span.End()
+
 	funcName := req.PathValue("name")
-	span.SetAttributes(attribute.String("function_name", funcName))
-	slog.InfoContext(ctx, fmt.Sprintf("Client %s connected", funcName))
+	instanceId := req.PathValue("id")
+
+	span.SetAttributes(
+		attribute.String("function_name", funcName),
+		attribute.String("instance_id", instanceId),
+	)
+	slog.InfoContext(ctx, fmt.Sprintf("Client %s connected (ID: %s)", funcName, instanceId))
 
 	res.Header().Set("Content-Type", "text/event-stream")
 	res.Header().Set("Cache-Control", "no-cache")
 	res.Header().Set("Connection", "keep-alive")
-
-	// You may need this locally for CORS requests
 	res.Header().Set("Access-Control-Allow-Origin", "*")
 
-	invokeChannel, err := funcmanager.RegisterFunction(ctx, funcName)
+	invokeChannel, err := funcmanager.RegisterFunction(ctx, funcName, instanceId)
 	if err != nil {
 		slog.ErrorContext(ctx, "Invalid function")
 		span.SetStatus(codes.Error, "Invalid function")
@@ -46,7 +51,7 @@ func HandleFunctionEvents(res http.ResponseWriter, req *http.Request) {
 		select {
 		case <-clientGone:
 			slog.InfoContext(ctx, fmt.Sprintf("Client %s disconnected", funcName))
-			funcmanager.DeRegisterFunction(ctx, funcName)
+			funcmanager.DeRegisterFunction(ctx, funcName, instanceId)
 			span.SetStatus(codes.Ok, "Client disconnected")
 			return
 		case payload := <-invokeChannel:
@@ -67,17 +72,18 @@ func HandleFunctionEvents(res http.ResponseWriter, req *http.Request) {
 }
 
 type InvokeBody struct {
-	Payload string `json:"payload"`
+	Payload         string `json:"payload"`
+	FunctionName    string `json:"function"`
+	ContainerImage  string `json:"image"`
+	FunctionTimeout int32  `json:"timeout"`
 }
 
 func HandleInvokeFunction(res http.ResponseWriter, req *http.Request) {
 	tracer := otel.GetTracerProvider().Tracer("github.com/alebaldissera/airone/runner")
-	funcName := req.PathValue("name")
+	// funcName := req.PathValue("name")
 
-	ctx, span := tracer.Start(req.Context(), "invoke function")
+	ctx, span := tracer.Start(req.Context(), "invoke function handler")
 	defer span.End()
-	span.SetName("Invoke function")
-	span.SetAttributes(attribute.String("function", funcName))
 
 	decoder := json.NewDecoder(req.Body)
 	var body InvokeBody
@@ -89,16 +95,24 @@ func HandleInvokeFunction(res http.ResponseWriter, req *http.Request) {
 		return
 	}
 	span.AddEvent("JSON decoded successfully")
-
-	slog.InfoContext(ctx, fmt.Sprintf("Handling invoking %s function with payload %s", funcName, body.Payload))
+	span.SetAttributes(attribute.String("function", body.FunctionName))
+	slog.InfoContext(ctx, fmt.Sprintf("Handling invoking %s function with payload %s", body.FunctionName, body.Payload))
 
 	// start the listener
 	span.AddEvent("Registered invocation")
 	invocation := invocationsmanager.AddInvocation(ctx, body.Payload)
 	defer invocationsmanager.DeleteInvocation(ctx, invocation.Id)
 
-	timeout, err := funcmanager.InvokeFunction(ctx, funcName, invocation.Id, body.Payload)
-	slog.DebugContext(ctx, fmt.Sprintf("Function %s has %ds timeout", funcName, timeout))
+	manifest := &types.FunctionManifest{
+		FunctionName: body.FunctionName,
+		ImageName:    body.ContainerImage,
+		Timeout:      body.FunctionTimeout,
+	}
+
+	timeout, err := funcmanager.InvokeFunction(ctx, manifest, invocation)
+	defer funcmanager.ReleaseInvocation(ctx, manifest.FunctionName, invocation.Id)
+	slog.DebugContext(ctx, fmt.Sprintf("Function %s has %ds timeout", body.FunctionName, timeout))
+
 	if err != nil {
 		fmt.Println(err)
 		span.SetStatus(codes.Error, "Unable to invoke function")
@@ -109,7 +123,7 @@ func HandleInvokeFunction(res http.ResponseWriter, req *http.Request) {
 
 	meter, _ := otel.GetMeterProvider().Meter("function_invocation").Int64Histogram("invocations")
 	meter.Record(ctx, 1)
-	slog.InfoContext(ctx, fmt.Sprintf("Event sent for function %s", funcName))
+	slog.InfoContext(ctx, fmt.Sprintf("Event sent for function %s", body.FunctionName))
 
 	res.Header().Set("Cache-Control", "no-cache")
 	res.Header().Set("Connection", "keep-alive")
@@ -136,7 +150,7 @@ type ResponseBody struct {
 
 func HandleFunctionResponse(res http.ResponseWriter, req *http.Request) {
 	tracer := otel.GetTracerProvider().Tracer("github.com/alebaldissera/airone/runner")
-	ctx, span := tracer.Start(req.Context(), "Handle function response")
+	ctx, span := tracer.Start(req.Context(), "function response handler")
 	defer span.End()
 
 	id := req.PathValue("id")

@@ -22,8 +22,12 @@ if (!process.env.FUNCTION_NAME) {
     throw new Error("Environment variable FUNCTION_NAME is not defined");
 }
 
+if (!process.env.INSTANCE_ID) {
+    throw new Error("Environment variable INSTANCE_ID is not defined");
+}
+
 const endpoint = `http://${process.env.HOST}:${process.env.PORT ?? "8080"}`;
-const es: EventSource = new EventSource(`${endpoint}/functions/${process.env.FUNCTION_NAME}/events`);
+const es: EventSource = new EventSource(`${endpoint}/functions/${process.env.FUNCTION_NAME}/${process.env.INSTANCE_ID}/events`);
 
 es.addEventListener('open', ()=> {
     console.log('Connected to server');

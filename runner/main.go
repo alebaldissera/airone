@@ -3,12 +3,12 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 
+	"github.com/alebaldissera/airone/runner/config"
 	funcmanager "github.com/alebaldissera/airone/runner/func-manager"
 	"github.com/alebaldissera/airone/runner/handler"
 	otel_setup "github.com/alebaldissera/airone/runner/otel-setup"
@@ -42,9 +42,11 @@ func run() error {
 
 	srvErr := make(chan error, 1)
 	go func() {
+		// Controller endpoints
+		http.HandleFunc("POST /functions/invoke", handler.HandleInvokeFunction)
 
-		http.HandleFunc("/functions/{name}/events", handler.HandleFunctionEvents)
-		http.HandleFunc("POST /functions/{name}/invoke", handler.HandleInvokeFunction)
+		// Function endpoint
+		http.HandleFunc("/functions/{name}/{id}/events", handler.HandleFunctionEvents)
 		http.HandleFunc("POST /invocations/{id}/result", handler.HandleFunctionResponse)
 
 		srvErr <- http.ListenAndServe(":8080", nil)
@@ -85,8 +87,7 @@ func run() error {
 func main() {
 	log.Println("Starting runner...")
 
-	// address := flag.String("address", "127.0.0.1", "Set the IP that functions will use to connect to the runner")
-	flag.Parse()
+	config.Init()
 
 	if err := run(); err != nil {
 		log.Fatalln(err)

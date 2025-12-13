@@ -11,9 +11,10 @@ import (
 )
 
 type Invoke struct {
-	Payload string
-	Id      string
-	Result  chan string
+	Payload            string
+	Id                 string
+	Result             chan string
+	FunctionInstanceId string
 }
 
 type InvocationEvent struct {

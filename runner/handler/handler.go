@@ -110,7 +110,7 @@ func HandleInvokeFunction(res http.ResponseWriter, req *http.Request) {
 	}
 
 	timeout, err := funcmanager.InvokeFunction(ctx, manifest, invocation)
-	defer funcmanager.ReleaseInvocation(ctx, manifest.FunctionName, invocation.Id)
+	defer funcmanager.ReleaseInvocation(ctx, manifest.FunctionName, invocation.FunctionInstanceId)
 	slog.DebugContext(ctx, fmt.Sprintf("Function %s has %ds timeout", body.FunctionName, timeout))
 
 	if err != nil {

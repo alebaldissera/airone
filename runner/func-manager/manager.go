@@ -267,6 +267,7 @@ func InvokeFunction(ctx context.Context, manifest *types.FunctionManifest, invoc
 			return -1, err
 		} else {
 			instance = i
+			instance.Lock()
 		}
 	}
 
@@ -332,6 +333,11 @@ func ToList() iter.Seq[*Function] {
 func ReleaseInvocation(ctx context.Context, functionName, instanceId string) error {
 	_, span := tracer.Start(ctx, "release function")
 	defer span.End()
+
+	span.SetAttributes(
+		attribute.String("function_name", functionName),
+		attribute.String("instance_id", instanceId),
+	)
 
 	f, ok := functions[functionName]
 	if ok && f != nil {

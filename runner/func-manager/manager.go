@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"log"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
@@ -101,14 +103,40 @@ func (f *Function) CreateInstance(ctx context.Context) (*FunctionInstance, error
 
 	id := uuid.New().String()
 
-	span.AddEvent("pulling image")
-	io, err := dockerClient.ImagePull(ctx, f.ImageName, image.PullOptions{})
+	span.AddEvent("checking for local image")
+
+	// Check if the image is already present locally to avoid unnecessary pulls.
+	images, err := dockerClient.ImageList(ctx, image.ListOptions{
+		Filters: filters.NewArgs(filters.Arg("reference", f.ImageName)),
+	})
 	if err != nil {
-		span.SetStatus(codes.Error, "unable to pull image")
-		return nil, err
+		span.SetStatus(codes.Error, "failed to list local images")
+		return nil, fmt.Errorf("failed to list local images: %w", err)
 	}
-	io.Close()
-	span.AddEvent("image pulled")
+
+	if len(images) == 0 {
+		span.AddEvent("image not found locally, pulling from registry")
+		slog.InfoContext(ctx, "Pulling image", "image", f.ImageName)
+		pullResp, err := dockerClient.ImagePull(ctx, f.ImageName, image.PullOptions{})
+		if err != nil {
+			span.SetStatus(codes.Error, "unable to pull image")
+			return nil, fmt.Errorf("failed to pull image %s: %w", f.ImageName, err)
+		}
+		defer pullResp.Close()
+
+		// Wait for the pull to complete by draining the response body.
+		// This is important to ensure the image is downloaded before we proceed.
+		_, err = io.Copy(io.Discard, pullResp)
+		if err != nil {
+			span.SetStatus(codes.Error, "failed while reading image pull response")
+			return nil, fmt.Errorf("failed to read image pull response: %w", err)
+		}
+
+		span.AddEvent("image pulled successfully")
+	} else {
+		span.AddEvent("image already present locally")
+		slog.InfoContext(ctx, "Image is already present locally", "image", f.ImageName)
+	}
 
 	span.AddEvent("creating container")
 	containerConf := &container.Config{

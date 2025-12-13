@@ -14,7 +14,7 @@ import (
 	otel_setup "github.com/alebaldissera/airone/runner/otel-setup"
 )
 
-func run(noDocker bool) error {
+func run() error {
 	// Handle SIGINT gracefully
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -29,7 +29,7 @@ func run(noDocker bool) error {
 	}()
 
 	// Init function manager
-	dockerClient := funcmanager.Init(noDocker)
+	dockerClient := funcmanager.Init()
 	defer dockerClient.Close()
 
 	// srv := &http.Server{
@@ -39,6 +39,7 @@ func run(noDocker bool) error {
 	// 	// WriteTimeout: 10 * time.Second,
 	// 	Handler: newHTTPHandler(),
 	// }
+
 	srvErr := make(chan error, 1)
 	go func() {
 
@@ -82,14 +83,12 @@ func run(noDocker bool) error {
 // }
 
 func main() {
-
 	log.Println("Starting runner...")
 
-	noDocker := flag.Bool("noDocker", false, "Run with a test function without docker")
 	// address := flag.String("address", "127.0.0.1", "Set the IP that functions will use to connect to the runner")
 	flag.Parse()
 
-	if err := run(*noDocker); err != nil {
+	if err := run(); err != nil {
 		log.Fatalln(err)
 	}
 }

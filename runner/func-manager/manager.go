@@ -55,55 +55,36 @@ func (f *Function) ToString() string {
 var functions = make(map[string]*Function)
 var startLock sync.Mutex
 var dockerClient *client.Client
-var dockerDisabled bool
 var tracer trace.Tracer
 var meter metric.Meter
 
 // Initialize the function manager module
 //
 // The noDocker flag disable docker daemon connection and uses a test function that should be deployed and started manually
-func Init(noDocker bool) *client.Client {
+func Init() *client.Client {
 	tracer = otel.GetTracerProvider().Tracer(constants.OTEL_SERVICE_FUNCTION_MANAGER)
 	meter = otel.GetMeterProvider().Meter(constants.OTEL_SERVICE_FUNCTION_MANAGER)
 
 	ctx, span := tracer.Start(context.Background(), "Init module")
 	defer span.End()
 
-	dockerDisabled = noDocker
 	clear(functions)
-	span.SetAttributes(attribute.Bool("Docker", !noDocker))
+	slog.InfoContext(ctx, "Connecting to docker daemon")
+	span.AddEvent("Connecting to docker daemon")
+	client, err := client.NewClientWithOpts(client.FromEnv)
 
-	if noDocker {
-		slog.InfoContext(ctx, "Init with test function")
-		// Load a test function that does not run on dockers
-		functions["test"] = &Function{
-			Name:          "test",
-			Address:       "",
-			ContainerId:   "",
-			IsReady:       false,
-			ReadySignal:   &observer.Subject[struct{}]{},
-			InvokeChannel: make(chan string),
-			Timeout:       30,
-		}
-		span.SetStatus(codes.Ok, "Function init completed with test function")
-		return nil
-	} else {
-		slog.InfoContext(ctx, "Connecting to docker daemon")
-		span.AddEvent("Connecting to docker daemon")
-		client, err := client.NewClientWithOpts(client.FromEnv)
-
-		if err != nil {
-			span.SetStatus(codes.Error, "Unable to connect to docker daemon")
-			slog.ErrorContext(ctx, "Unable to open docker client", err)
-			log.Panicln("Unable to open docker client", err)
-		}
-
-		dockerClient = client
-
-		// RefreshFunction(ctx)
-
-		return client
+	if err != nil {
+		span.SetStatus(codes.Error, "Unable to connect to docker daemon")
+		slog.ErrorContext(ctx, "Unable to open docker client", err)
+		log.Panicln("Unable to open docker client", err)
 	}
+
+	dockerClient = client
+
+	// RefreshFunction(ctx)
+
+	return client
+
 }
 
 // This function may be removed after a good test of the function statelessness
@@ -178,13 +159,6 @@ func LaunchFunction(ctx context.Context, containerId, name string) error {
 	tracer := otel.GetTracerProvider().Tracer("github.com/alebaldissera/airone/runner")
 	ctx, span := tracer.Start(ctx, "launch function")
 	defer span.End()
-
-	span.SetAttributes(attribute.Bool("docker", !dockerDisabled))
-
-	if dockerDisabled {
-		span.SetStatus(codes.Error, "No docker available, functions cannot be launched")
-		return errors.New("docker is disable, start the function manually")
-	}
 
 	// Start the container
 	slog.Info(fmt.Sprintf("Start the container of function %s", name))

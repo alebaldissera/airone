@@ -174,20 +174,28 @@ func RefreshFunction(ctx context.Context) {
 }
 
 // Start a stopped container and wait for it be be ready
-func LaunchFunction(containerId, name string) error {
+func LaunchFunction(ctx context.Context, containerId, name string) error {
+	tracer := otel.GetTracerProvider().Tracer("github.com/alebaldissera/airone/runner")
+	ctx, span := tracer.Start(ctx, "launch function")
+	defer span.End()
+
+	span.SetAttributes(attribute.Bool("docker", !dockerDisabled))
+
 	if dockerDisabled {
+		span.SetStatus(codes.Error, "No docker available, functions cannot be launched")
 		return errors.New("docker is disable, start the function manually")
 	}
 
 	// Start the container
 	slog.Info(fmt.Sprintf("Start the container of function %s", name))
+	span.AddEvent("starting function")
 	res := make(chan error)
 	ready := make(chan struct{})
 	defer close(ready)
 
 	functions[name].ReadySignal.AddObserver(ready)
 	defer functions[name].ReadySignal.RemoveObserver(ready)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	go func() {
@@ -197,45 +205,59 @@ func LaunchFunction(containerId, name string) error {
 	for {
 		select {
 		case <-ctx.Done():
+			span.SetStatus(codes.Error, "function launch timeout")
 			return errors.New("start container timeout")
 		case err := <-res:
 			if err != nil {
+				span.SetStatus(codes.Error, "docker error")
+				slog.ErrorContext(ctx, err.Error())
 				return err
 			}
 		case <-ready:
+			span.SetStatus(codes.Ok, "function started")
+			slog.DebugContext(ctx, fmt.Sprintf("function %s launched correctly", name))
 			return nil
 		}
 	}
 }
 
 // Register a function as ready, send a ready signal, and return the invoke channel
-func RegisterFunction(name string) (<-chan string, error) {
-	slog.Info(fmt.Sprintf("Registering function %s", name))
+func RegisterFunction(ctx context.Context, name string) (<-chan string, error) {
+	tracer := otel.GetTracerProvider().Tracer("github.com/alebaldissera/airone/runner")
+	ctx, span := tracer.Start(ctx, "Register Function")
+	defer span.End()
+	slog.InfoContext(ctx, fmt.Sprintf("Registering function %s", name))
 	f, ok := functions[name]
 	if !ok || f == nil {
+		span.SetStatus(codes.Error, "Invalid function")
 		slog.Error("Invalid function")
 		return nil, errors.New("Function not found")
 	}
 	f.IsReady = true
 	f.ReadySignal.Notify(struct{}{})
 	f.InvokeChannel = make(chan string)
+	span.SetStatus(codes.Ok, "Function registered successfully")
 	return f.InvokeChannel, nil
 }
 
-func DeRegisterFunction(name string) {
-	slog.Info(fmt.Sprintf("DeRegistering function %s", name))
+func DeRegisterFunction(ctx context.Context, name string) {
+	tracer := otel.GetTracerProvider().Tracer("github.com/alebaldissera/airone/runner")
+	ctx, span := tracer.Start(ctx, "DeRegister Function")
+	defer span.End()
+	slog.InfoContext(ctx, fmt.Sprintf("DeRegistering function %s", name))
 	f := functions[name]
 	close(f.InvokeChannel)
 	f.IsReady = false
 	f.InvokeChannel = nil
+	span.SetStatus(codes.Ok, "Function deregistered")
 }
 
-func LookupDockerContainer(name string) (*Function, error) {
-	ctx, span := tracer.Start(context.Background(), "Refresh functions")
+func LookupDockerContainer(ctx context.Context, name string) (*Function, error) {
+	ctx, span := tracer.Start(ctx, "Refresh functions")
 	defer span.End()
 
 	span.AddEvent("Listing function")
-	containers, err := dockerClient.ContainerList(context.Background(), container.ListOptions{
+	containers, err := dockerClient.ContainerList(ctx, container.ListOptions{
 		All: true,
 		Filters: filters.NewArgs(
 			filters.Arg("label", constants.DOCKER_LABEL_FUNCTION),
@@ -275,13 +297,19 @@ func LookupDockerContainer(name string) (*Function, error) {
 	return functions[name], nil
 }
 
-func InvokeFunction(name, id, payload string) (int32, error) {
+func InvokeFunction(ctx context.Context, name, id, payload string) (int32, error) {
+	ctx, span := tracer.Start(ctx, "invoke function")
+	defer span.End()
+
+	span.SetAttributes(attribute.String("function_name", name))
+
 	// Lock the memory access so that the maps of running function is consistent on all goroutines
 	startLock.Lock()
 	f, ok := functions[name]
 	if !ok || f == nil {
-		if function, err := LookupDockerContainer(name); err != nil {
-			slog.Error(fmt.Sprintf("No function called %s found", name))
+		if function, err := LookupDockerContainer(ctx, name); err != nil {
+			span.SetStatus(codes.Error, "function not found")
+			slog.ErrorContext(ctx, fmt.Sprintf("No function called %s found", name))
 			return -1, errors.New("function not found")
 		} else {
 			f = function
@@ -290,15 +318,15 @@ func InvokeFunction(name, id, payload string) (int32, error) {
 	startLock.Unlock()
 
 	if !f.IsReady {
-		slog.Info("Launching function " + name)
-		if err := LaunchFunction(f.ContainerId, f.Name); err != nil {
+		slog.InfoContext(ctx, "Launching function "+name)
+		if err := LaunchFunction(ctx, f.ContainerId, f.Name); err != nil {
 			delete(functions, name)
 			return -1, err
 		}
-		go shutdownFunction(f) // Launch or reset the shutdown routine
+		go shutdownFunction(ctx, f) // Launch or reset the shutdown routine
 	} else {
 		f.ShutdownTimer.Reset(1 * time.Minute)
-		slog.Info(fmt.Sprintf("Resetting shutdown timer for function %s", f.Name))
+		slog.InfoContext(ctx, fmt.Sprintf("Resetting shutdown timer for function %s", f.Name))
 	}
 
 	event, _ := json.Marshal(invocationsmanager.InvocationEvent{
@@ -306,36 +334,41 @@ func InvokeFunction(name, id, payload string) (int32, error) {
 		Payload: payload,
 	})
 
-	slog.Info(fmt.Sprintf("Sending invoke event for function %s", f.Name))
+	slog.InfoContext(ctx, fmt.Sprintf("Sending invoke event for function %s", f.Name))
 
 	if f.InvokeChannel == nil {
-		slog.Error("No listener for function " + f.Name)
+		slog.ErrorContext(ctx, "No listener for function "+f.Name)
 		return -1, errors.New("no listener for function " + f.Name)
 	}
 
 	f.InvokeChannel <- string(event)
 
-	slog.Info(fmt.Sprintf("Sent invoke event for function %s", f.Name))
+	slog.InfoContext(ctx, fmt.Sprintf("Sent invoke event for function %s", f.Name))
 
 	return f.Timeout, nil
 }
 
-func shutdownFunction(f *Function) {
+func shutdownFunction(ctx context.Context, f *Function) {
+	ctx, span := tracer.Start(ctx, "shutdown function")
+	defer span.End()
+
 	if f.ShutdownTimer != nil {
-		slog.Info(fmt.Sprintf("Resetting shutdown timer for function %s", f.Name))
+		span.AddEvent("reset timer")
+		slog.InfoContext(ctx, fmt.Sprintf("Resetting shutdown timer for function %s", f.Name))
 		f.ShutdownTimer.Reset(1 * time.Minute)
 		return
 	}
 
-	slog.Info(fmt.Sprintf("Starting shutdown timer for function %s", f.Name))
+	slog.InfoContext(ctx, fmt.Sprintf("Starting shutdown timer for function %s", f.Name))
 	f.ShutdownTimer = time.NewTimer(1 * time.Minute)
 
 	// Wait for the timer to tick
 	<-f.ShutdownTimer.C
-	slog.Info(fmt.Sprintf("Shutdown timer for function %s has ticked, stopping the container", f.Name))
+	slog.InfoContext(ctx, fmt.Sprintf("Shutdown timer for function %s has ticked, stopping the container", f.Name))
 	f.IsReady = false
 	dockerClient.ContainerStop(context.Background(), f.ContainerId, container.StopOptions{})
 	delete(functions, f.Name)
+	span.SetStatus(codes.Ok, "container stopped")
 }
 
 func ToList() iter.Seq[*Function] {

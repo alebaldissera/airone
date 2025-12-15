@@ -12,6 +12,7 @@ import (
 	funcmanager "github.com/alebaldissera/airone/runner/func-manager"
 	"github.com/alebaldissera/airone/runner/handler"
 	otel_setup "github.com/alebaldissera/airone/runner/otel-setup"
+	"github.com/alebaldissera/airone/runner/statistics"
 )
 
 func run() error {
@@ -48,6 +49,7 @@ func run() error {
 		// Function endpoint
 		http.HandleFunc("/functions/{name}/{id}/events", handler.HandleFunctionEvents)
 		http.HandleFunc("POST /invocations/{id}/result", handler.HandleFunctionResponse)
+		http.HandleFunc("GET /statistics/generic", statistics.GetStatistics)
 
 		srvErr <- http.ListenAndServe(":8080", nil)
 	}()

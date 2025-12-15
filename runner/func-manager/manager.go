@@ -147,10 +147,19 @@ func (f *Function) CreateInstance(ctx context.Context) (*FunctionInstance, error
 			fmt.Sprintf("PORT=%d", config.Config().Port),
 		},
 		Image: f.ImageName,
+		Labels: map[string]string{
+			"--airone-managed":          "",
+			"--airone-function-name":    f.Name,
+			"--airone-function-timeout": fmt.Sprintf("%d", f.Timeout),
+		},
 	}
 
 	hostConf := &container.HostConfig{
 		AutoRemove: true,
+		Resources: container.Resources{
+			Memory:    128 * 1024 * 1024, // 128 MB by default
+			CPUShares: 1,
+		},
 	}
 	networkConf := &network.NetworkingConfig{}
 	platformConf := &v1.Platform{}
@@ -331,26 +340,36 @@ func InvokeFunction(ctx context.Context, manifest *types.FunctionManifest, invoc
 	return f.Timeout, nil
 }
 
-func shutdownFunction(ctx context.Context, f *FunctionInstance) {
+func shutdownFunction(ctx context.Context, instance *FunctionInstance) {
 	ctx, span := tracer.Start(ctx, "shutdown function")
 	defer span.End()
 
-	if f.ShutdownTimer != nil {
+	if instance.ShutdownTimer != nil {
 		span.AddEvent("reset timer")
-		slog.InfoContext(ctx, fmt.Sprintf("Resetting shutdown timer for function %s", f.FunctionName))
-		f.ShutdownTimer.Reset(1 * time.Minute)
+		slog.InfoContext(ctx, fmt.Sprintf("Resetting shutdown timer for function %s", instance.FunctionName))
+		instance.ShutdownTimer.Reset(1 * time.Minute)
 		return
 	}
 
-	slog.InfoContext(ctx, fmt.Sprintf("Starting shutdown timer for function %s", f.FunctionName))
-	f.ShutdownTimer = time.NewTimer(1 * time.Minute)
+	slog.InfoContext(ctx, fmt.Sprintf("Starting shutdown timer for function %s", instance.FunctionName))
+	instance.ShutdownTimer = time.NewTimer(1 * time.Minute)
 
 	// Wait for the timer to tick
-	<-f.ShutdownTimer.C
-	slog.InfoContext(ctx, fmt.Sprintf("Shutdown timer for function %s has ticked, stopping the container", f.FunctionName))
-	f.IsReady = false
-	dockerClient.ContainerStop(context.Background(), f.ContainerId, container.StopOptions{})
-	delete(functions, f.FunctionName)
+	<-instance.ShutdownTimer.C
+	slog.InfoContext(ctx, fmt.Sprintf("Shutdown timer for function %s has ticked, stopping the container", instance.FunctionName))
+	instance.IsReady = false
+	dockerClient.ContainerStop(context.Background(), instance.ContainerId, container.StopOptions{})
+	delete(functions, instance.FunctionName)
+
+	function, ok := functions[instance.FunctionName]
+
+	startLock.Lock()
+	if ok && function != nil && len(function.FunctionPool) == 0 {
+		span.AddEvent("removed function from global map")
+		delete(functions, instance.FunctionName)
+	}
+	startLock.Unlock()
+
 	span.SetStatus(codes.Ok, "container stopped")
 }
 
@@ -381,4 +400,28 @@ func ReleaseInvocation(ctx context.Context, functionName, instanceId string) err
 		span.SetStatus(codes.Error, "function does not exists")
 	}
 	return errors.New("function or invocation does not exists")
+}
+
+func CountRunningInstances() int {
+	instances := 0
+	for _, f := range functions {
+		instances = instances + len(f.FunctionPool)
+	}
+	return instances
+}
+
+func GetFunctionsSummary() map[string]types.InstanceSummary {
+	ret := make(map[string]types.InstanceSummary)
+
+	for functionName, function := range functions {
+		ret[functionName] = types.InstanceSummary{
+			InstancesCount: len(function.FunctionPool),
+			ImageName:      function.ImageName,
+			ImageHash:      "",
+			MemoryBytes:    128 * 1024 * 1024, // TODO: memory allocation should be dynamic
+			Timeout:        int(function.Timeout),
+		}
+	}
+
+	return ret
 }

@@ -10,8 +10,9 @@ import (
 )
 
 var summaryCommand = &cobra.Command{
-	Use:   "summary",
-	Short: "s",
+	Use:     "summary",
+	Aliases: []string{"s"},
+	Short:   "Get a summary from all registered runners",
 
 	Run: func(cmd *cobra.Command, args []string) {
 		runners := cliconfig.Config.Runners

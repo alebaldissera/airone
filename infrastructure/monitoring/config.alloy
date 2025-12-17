@@ -61,3 +61,10 @@ otelcol.exporter.otlp "default" {
     }
   }
 }
+
+otelcol.connector.servicegraph "default" {
+  //dimensions = ["http.method", "http.target"]
+  output {
+    metrics = [otelcol.exporter.otlp.default.input]
+  }
+}

@@ -17,10 +17,21 @@ var payload string
 var timeout int
 var runner string
 
+var positioal cobra.PositionalArgs
+
 var invokeCommand = &cobra.Command{
 	Use:     "invoke [NAME] [IMAGE]",
 	Aliases: []string{"i"},
 	Short:   "Invoke a function given the name and the image",
+	Long: `Invoke a function on a runner
+
+Arguments:
+	NAME	An arbitrary name for the function
+	IMAGE	The image URL of the function
+
+You can specify an optional payload and timeout for the function.
+With the flag --runner you can specify a runner, if not a random registered runner is used instead.
+	`,
 
 	Args: cobra.ExactArgs(2),
 
@@ -29,13 +40,13 @@ var invokeCommand = &cobra.Command{
 
 		err, endpoint := getRunner()
 		if err != nil {
-			color.Redf(err.Error())
+			color.Redf("%s\n", err.Error())
 			return
 		}
 
 		err, result := runnerclient.InvokeFunction(endpoint, name, image, payload, timeout)
 		if err != nil {
-			color.Redf(err.Error())
+			color.Redf("%s]\n", err.Error())
 			return
 		}
 
@@ -49,6 +60,11 @@ func getRunner() (error, string) {
 		i := r.Int() % len(cliconfig.Config.Runners)
 
 		return nil, cliconfig.Config.Runners[i].Endpoint
+	}
+
+	parts := strings.Split(runner, ":")
+	if len(parts) == 1 {
+		runner = runner + ":8080"
 	}
 
 	if !strings.HasPrefix(runner, "http://") {

@@ -1,4 +1,4 @@
-package types
+package runnerfunctionsummary
 
 type Summary struct {
 	TotalInstances int                        `json:"totalInstances"`

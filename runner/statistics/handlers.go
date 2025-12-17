@@ -5,14 +5,15 @@ import (
 	"net/http"
 
 	funcmanager "github.com/alebaldissera/airone/runner/func-manager"
-	"github.com/alebaldissera/airone/runner/types"
+
+	runnerfunctionsummary "github.com/alebaldissera/airone/shared-types/runner-function-summary"
 )
 
 func GetStatistics(res http.ResponseWriter, req *http.Request) {
 	cpuChan := make(chan float64)
 	memChan := make(chan float64)
 	totInstancesChan := make(chan int)
-	functionsChan := make(chan map[string]types.InstanceSummary)
+	functionsChan := make(chan map[string]runnerfunctionsummary.InstanceSummary)
 
 	go func() {
 		functionsChan <- funcmanager.GetFunctionsSummary()
@@ -32,7 +33,7 @@ func GetStatistics(res http.ResponseWriter, req *http.Request) {
 		memChan <- mem
 	}()
 
-	stats := types.Summary{
+	stats := runnerfunctionsummary.Summary{
 		TotalInstances: <-totInstancesChan,
 		Functions:      <-functionsChan,
 		Cpu:            <-cpuChan,

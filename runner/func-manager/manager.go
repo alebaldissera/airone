@@ -32,6 +32,7 @@ import (
 	invocationsmanager "github.com/alebaldissera/airone/runner/invocations-manager"
 	"github.com/alebaldissera/airone/runner/observer"
 	"github.com/alebaldissera/airone/runner/types"
+	runnerfunctionsummary "github.com/alebaldissera/airone/shared-types/runner-function-summary"
 )
 
 // Function structure contains useful information and structure to manage a function
@@ -410,11 +411,11 @@ func CountRunningInstances() int {
 	return instances
 }
 
-func GetFunctionsSummary() map[string]types.InstanceSummary {
-	ret := make(map[string]types.InstanceSummary)
+func GetFunctionsSummary() map[string]runnerfunctionsummary.InstanceSummary {
+	ret := make(map[string]runnerfunctionsummary.InstanceSummary)
 
 	for functionName, function := range functions {
-		ret[functionName] = types.InstanceSummary{
+		ret[functionName] = runnerfunctionsummary.InstanceSummary{
 			InstancesCount: len(function.FunctionPool),
 			ImageName:      function.ImageName,
 			ImageHash:      "",

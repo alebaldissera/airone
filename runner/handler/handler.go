@@ -12,6 +12,7 @@ import (
 	funcmanager "github.com/alebaldissera/airone/runner/func-manager"
 	invocationsmanager "github.com/alebaldissera/airone/runner/invocations-manager"
 	"github.com/alebaldissera/airone/runner/types"
+	invokefunction "github.com/alebaldissera/airone/shared-types/invoke-function"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -71,13 +72,6 @@ func HandleFunctionEvents(res http.ResponseWriter, req *http.Request) {
 	}
 }
 
-type InvokeBody struct {
-	Payload         string `json:"payload"`
-	FunctionName    string `json:"function"`
-	ContainerImage  string `json:"image"`
-	FunctionTimeout int32  `json:"timeout"`
-}
-
 func HandleInvokeFunction(res http.ResponseWriter, req *http.Request) {
 	tracer := otel.GetTracerProvider().Tracer("github.com/alebaldissera/airone/runner")
 	// funcName := req.PathValue("name")
@@ -86,7 +80,7 @@ func HandleInvokeFunction(res http.ResponseWriter, req *http.Request) {
 	defer span.End()
 
 	decoder := json.NewDecoder(req.Body)
-	var body InvokeBody
+	var body invokefunction.InvokeBody
 	err := decoder.Decode(&body)
 	if err != nil {
 		span.SetStatus(codes.Error, "JSON decode error")

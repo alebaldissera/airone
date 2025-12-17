@@ -20,6 +20,7 @@ var (
 func GetRunnerCommand() *cobra.Command {
 	runnerCommand.AddCommand(heathCheckCommand)
 	runnerCommand.AddCommand(summaryCommand)
+	runnerCommand.AddCommand(getInvokeCommand())
 
 	return runnerCommand
 }

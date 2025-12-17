@@ -1,21 +1,24 @@
 package runnerclient
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 
+	invokefunction "github.com/alebaldissera/airone/shared-types/invoke-function"
 	runnerfunctionsummary "github.com/alebaldissera/airone/shared-types/runner-function-summary"
 
 	"net/http"
 	"time"
 )
 
-func CheckConnection(endpoint string) error {
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-	}
+var client = &http.Client{
+	Timeout: 30 * time.Second,
+}
 
+func CheckConnection(endpoint string) error {
 	res, err := client.Get(endpoint + "/statistics/generic")
 	if err != nil {
 		return err
@@ -32,10 +35,6 @@ func CheckConnection(endpoint string) error {
 }
 
 func GetSummary(endpoint string) (error, *runnerfunctionsummary.Summary) {
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-	}
-
 	res, err := client.Get(endpoint + "/statistics/generic")
 	if err != nil {
 		return err, nil
@@ -58,4 +57,30 @@ func GetSummary(endpoint string) (error, *runnerfunctionsummary.Summary) {
 	fmt.Println(res.Body)
 
 	return errors.New("unable to connect to the runner"), nil
+}
+
+func InvokeFunction(endpoint, name, image, payload string, timeout int) (error, string) {
+	body := invokefunction.InvokeBody{
+		Payload:         payload,
+		FunctionName:    name,
+		ContainerImage:  image,
+		FunctionTimeout: int32(timeout),
+	}
+
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	err := enc.Encode(body)
+
+	if err != nil {
+		return err, ""
+	}
+
+	res, err := client.Post(endpoint+"/functions/invoke", "application/json", &buf)
+
+	if err != nil {
+		return err, ""
+	}
+
+	outBuf, err := io.ReadAll(res.Body)
+	return err, string(outBuf)
 }

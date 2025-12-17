@@ -1,13 +1,14 @@
 package funcmanager
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"iter"
-	"log"
+	golog "log"
 	"log/slog"
 	"maps"
 	"sync"
@@ -18,11 +19,16 @@ import (
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
+	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/google/uuid"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/log"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
+	"go.opentelemetry.io/otel/sdk/resource"
+	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
@@ -31,16 +37,19 @@ import (
 	"github.com/alebaldissera/airone/runner/constants"
 	invocationsmanager "github.com/alebaldissera/airone/runner/invocations-manager"
 	"github.com/alebaldissera/airone/runner/observer"
+	otel_setup "github.com/alebaldissera/airone/runner/otel-setup"
 	"github.com/alebaldissera/airone/runner/types"
 	runnerfunctionsummary "github.com/alebaldissera/airone/shared-types/runner-function-summary"
 )
 
 // Function structure contains useful information and structure to manage a function
 type Function struct {
-	Name         string
-	Timeout      int32
-	ImageName    string
-	FunctionPool map[string]*FunctionInstance
+	Name           string
+	Timeout        int32
+	ImageName      string
+	FunctionPool   map[string]*FunctionInstance
+	Context        context.Context
+	LoggerProvider *sdklog.LoggerProvider
 }
 
 type FunctionInstance struct {
@@ -76,7 +85,7 @@ func Init() *client.Client {
 	if err != nil {
 		span.SetStatus(codes.Error, "Unable to connect to docker daemon")
 		slog.ErrorContext(ctx, "Unable to open docker client", err)
-		log.Panicln("Unable to open docker client", err)
+		golog.Panicln("Unable to open docker client", err)
 	}
 
 	dockerClient = client
@@ -86,11 +95,25 @@ func Init() *client.Client {
 
 // Instantiate a new function and save into the functions temporary store
 func instantiateFunction(manifest *types.FunctionManifest) *Function {
+	context := context.Background()
+
+	rs, _ := resource.New(
+		context,
+		resource.WithAttributes(
+			semconv.ServiceNamespace(constants.OTEL_FUNCTION_SERVICE_NAMESPACE),
+			semconv.ServiceName(manifest.FunctionName),
+			semconv.ServiceInstanceID(manifest.ImageName),
+		),
+	)
+	loggerProvider, _ := otel_setup.NewLoggerProvider(rs)
+
 	f := &Function{
-		Name:         manifest.FunctionName,
-		ImageName:    manifest.ImageName,
-		Timeout:      manifest.Timeout,
-		FunctionPool: make(map[string]*FunctionInstance),
+		Name:           manifest.FunctionName,
+		ImageName:      manifest.ImageName,
+		Timeout:        manifest.Timeout,
+		FunctionPool:   make(map[string]*FunctionInstance),
+		Context:        context,
+		LoggerProvider: loggerProvider,
 	}
 
 	functions[manifest.FunctionName] = f
@@ -188,7 +211,7 @@ func (f *Function) CreateInstance(ctx context.Context) (*FunctionInstance, error
 	return instance, nil
 }
 
-func (i *FunctionInstance) Execute(ctx context.Context) error {
+func (i *FunctionInstance) Execute(ctx, streamContext context.Context, loggerProvider *sdklog.LoggerProvider) error {
 	tracer := otel.GetTracerProvider().Tracer("github.com/alebaldissera/airone/runner")
 	ctx, span := tracer.Start(ctx, "launch function")
 	defer span.End()
@@ -204,6 +227,7 @@ func (i *FunctionInstance) Execute(ctx context.Context) error {
 
 	go func() {
 		res <- dockerClient.ContainerStart(ctx, i.ContainerId, container.StartOptions{})
+		connectStreamsToContainer(streamContext, i.ContainerId, i.FunctionName, loggerProvider)
 	}()
 
 	for {
@@ -234,14 +258,14 @@ func RegisterFunction(ctx context.Context, name, instance string) (<-chan string
 	f, ok := functions[name]
 	if !ok || f == nil {
 		span.SetStatus(codes.Error, "Invalid function")
-		slog.Error("Invalid function")
+		slog.ErrorContext(ctx, "Invalid function")
 		return nil, errors.New("Function not found")
 	}
 
 	i, ok := f.FunctionPool[instance]
 	if !ok || i == nil {
 		span.SetStatus(codes.Error, "Invalid function instance")
-		slog.Error("Invalid function instance")
+		slog.ErrorContext(ctx, "Invalid function instance")
 		return nil, errors.New("Function instance not found")
 	}
 	i.IsReady = true
@@ -311,7 +335,7 @@ func InvokeFunction(ctx context.Context, manifest *types.FunctionManifest, invoc
 
 	if !instance.IsReady {
 		slog.InfoContext(ctx, "Launching function "+manifest.FunctionName)
-		if err := instance.Execute(ctx); err != nil {
+		if err := instance.Execute(ctx, f.Context, f.LoggerProvider); err != nil {
 			delete(f.FunctionPool, instance.Id)
 			return -1, err
 		}
@@ -367,6 +391,7 @@ func shutdownFunction(ctx context.Context, instance *FunctionInstance) {
 	startLock.Lock()
 	if ok && function != nil && len(function.FunctionPool) == 0 {
 		span.AddEvent("removed function from global map")
+		function.LoggerProvider.Shutdown(ctx)
 		delete(functions, instance.FunctionName)
 	}
 	startLock.Unlock()
@@ -425,4 +450,72 @@ func GetFunctionsSummary() map[string]runnerfunctionsummary.InstanceSummary {
 	}
 
 	return ret
+}
+
+func connectStreamsToContainer(ctx context.Context, containerId, functionName string, loggerProvider *sdklog.LoggerProvider) {
+	ctx, span := tracer.Start(ctx, "log ingestion")
+	defer span.End()
+
+	span.SetAttributes(
+		attribute.String("containerId", containerId),
+		attribute.String("functionName", functionName),
+	)
+
+	logStream, err := dockerClient.ContainerLogs(ctx, containerId, container.LogsOptions{
+		ShowStdout: true,
+		ShowStderr: true,
+		Since:      time.Now().Format(time.RFC3339),
+		Timestamps: false,
+		Follow:     true,
+	})
+
+	if err != nil {
+		slog.ErrorContext(ctx, "Unable to read logs from container %s", containerId)
+		span.SetStatus(codes.Error, "unable to read logs from container")
+		return
+	}
+	defer logStream.Close()
+
+	var wg sync.WaitGroup
+	wg.Add(3)
+
+	otelLogger := loggerProvider.Logger(fmt.Sprintf("%s-%s", functionName, containerId))
+
+	stdoutReader, stdoutWriter := io.Pipe()
+	stderrReader, stderrWriter := io.Pipe()
+
+	go func() {
+		defer wg.Done()
+		defer stdoutWriter.Close()
+		defer stderrWriter.Close()
+
+		_, err := stdcopy.StdCopy(stdoutWriter, stderrWriter, logStream)
+		if err != nil {
+			slog.ErrorContext(ctx, "unable to pipe stream from container %s", containerId)
+			span.SetStatus(codes.Error, "unable to pipe stream from container")
+		}
+	}()
+
+	processStreams := func(reader io.Reader, severity log.Severity) {
+		defer wg.Done()
+
+		scanner := bufio.NewScanner(reader)
+		for scanner.Scan() {
+			line := scanner.Text()
+
+			logRecord := log.Record{}
+			logRecord.SetTimestamp(time.Now())
+			logRecord.SetBody(log.StringValue(line))
+			logRecord.SetSeverity(severity)
+
+			otelLogger.Emit(ctx, logRecord)
+		}
+	}
+
+	go processStreams(stdoutReader, log.SeverityInfo)
+	go processStreams(stderrReader, log.SeverityError)
+
+	wg.Wait()
+	slog.InfoContext(ctx, "log stream finished")
+	span.SetStatus(codes.Ok, "log stream finished")
 }

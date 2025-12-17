@@ -51,8 +51,9 @@ On the other hand, Docker containers are:
 - Well known by the community.
 - Easy to build images.
 - Easy to distribute images.
-- Provide a stable and advanced interface to isolate the user code form the system
+- Provide a stable and advanced interface to isolate the user code form the system.
 - Easy to setup.
+- Optionally there are different runtimes that adds functionality and a more isolation to containers.
 
 I do not exclude to change my mind on Docker containers in the future or to support multiple isolation techniques.
 

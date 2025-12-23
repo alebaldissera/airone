@@ -2,7 +2,7 @@ services:
   surrealdb:
     image: surrealdb/surrealdb:v2
     ports:
-      - 8080:8080
+      - 8080:8000
     restart: unless-stopped
     user: root
     volumes:
@@ -11,9 +11,9 @@ services:
       - /surreal
       - start
       - --user
-      - admin
+      - airone
       - --pass
-      - admin
+      - airone
       - rocksdb:/mydata
 
   surrealist:

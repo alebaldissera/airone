@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/alebaldissera/airone/runner/config"
 	"github.com/alebaldissera/airone/runner/constants"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
@@ -54,6 +55,7 @@ func SetupOTelSDK(ctx context.Context) (func(context.Context) error, error) {
 		resource.WithAttributes(
 			semconv.ServiceNamespace(constants.OTEL_SERVICE_NAMESPACE),
 			semconv.ServiceName(constants.OTEL_SERVICE_NAME),
+			semconv.ServiceInstanceID(config.Config().InstanceId),
 		))
 
 	// Set up trace provider.

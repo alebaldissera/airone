@@ -1,0 +1,58 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+
+	"github.com/alebaldissera/airone/controller/config"
+	otel_setup "github.com/alebaldissera/airone/controller/otel-setup"
+)
+
+func run() error {
+	// Handle SIGINT gracefully
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	// Setup OTLP
+	otelShutdown, err := otel_setup.SetupOTelSDK(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		err = errors.Join(err, otelShutdown(context.Background()))
+	}()
+
+	srvErr := make(chan error, 1)
+	go func() {
+
+		srvErr <- http.ListenAndServe(":8080", nil)
+	}()
+
+	// Wait for interruption.
+	select {
+	case err = <-srvErr:
+		// Error when starting HTTP server.
+		return err
+	case <-ctx.Done():
+		// Wait for first CTRL+C.
+		// Stop receiving signal notifications as soon as possible.
+		stop()
+	}
+
+	// When Shutdown is called, ListenAndServe immediately returns ErrServerClosed.
+	return nil
+}
+
+func main() {
+	log.Println("Starting controller...")
+
+	config.Init()
+
+	if err := run(); err != nil {
+		log.Fatalln(err)
+	}
+}

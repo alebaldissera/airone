@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -51,7 +52,7 @@ func run() error {
 		http.HandleFunc("POST /invocations/{id}/result", handler.HandleFunctionResponse)
 		http.HandleFunc("GET /statistics/generic", statistics.GetStatistics)
 
-		srvErr <- http.ListenAndServe(":8080", nil)
+		srvErr <- http.ListenAndServe(fmt.Sprintf(":%d", config.Config().Port), nil)
 	}()
 
 	// Wait for interruption.

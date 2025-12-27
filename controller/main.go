@@ -9,6 +9,8 @@ import (
 	"os/signal"
 
 	"github.com/alebaldissera/airone/controller/config"
+	"github.com/alebaldissera/airone/controller/db/surrealdb"
+	"github.com/alebaldissera/airone/controller/handlers"
 	otel_setup "github.com/alebaldissera/airone/controller/otel-setup"
 )
 
@@ -17,19 +19,24 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	// Setup OTLP
+	// // Setup OTLP
 	otelShutdown, err := otel_setup.SetupOTelSDK(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() {
-		err = errors.Join(err, otelShutdown(context.Background()))
+		err = errors.Join(err, otelShutdown(ctx))
 	}()
+
+	surrealdb.Init(ctx)
 
 	srvErr := make(chan error, 1)
 	go func() {
+		http.HandleFunc("POST /runners", handlers.CreateRunner)
+		http.HandleFunc("GET /runners", handlers.ListRunners)
+		http.HandleFunc("DELETE /runners/{id}", handlers.RemoveRunner)
 
-		srvErr <- http.ListenAndServe(":8080", nil)
+		srvErr <- http.ListenAndServe(":9000", nil)
 	}()
 
 	// Wait for interruption.

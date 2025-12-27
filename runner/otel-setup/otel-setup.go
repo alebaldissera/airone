@@ -106,7 +106,7 @@ func NewTracerProvider(rs *resource.Resource) (*trace.TracerProvider, error) {
 	traceExporter, err := otlptracehttp.New(
 		context.Background(),
 		otlptracehttp.WithCompression(otlptracehttp.GzipCompression),
-		otlptracehttp.WithEndpoint("localhost:4318"),
+		otlptracehttp.WithEndpoint(config.Config().OtelEndpoint),
 		otlptracehttp.WithInsecure(),
 	)
 	if err != nil {
@@ -125,7 +125,7 @@ func NewMeterProvider(rs *resource.Resource) (*metric.MeterProvider, error) {
 	// metricExporter, err := stdoutmetric.New()
 
 	metricExporter, err := otlpmetrichttp.New(context.Background(),
-		otlpmetrichttp.WithEndpoint("localhost:4318"),
+		otlpmetrichttp.WithEndpoint(config.Config().OtelEndpoint),
 		otlpmetrichttp.WithCompression(otlpmetrichttp.GzipCompression),
 		otlpmetrichttp.WithInsecure(),
 	)
@@ -147,7 +147,7 @@ func NewLoggerProvider(rs *resource.Resource) (*log.LoggerProvider, error) {
 	logExporter, err := otlploghttp.New(
 		context.Background(),
 		otlploghttp.WithCompression(otlploghttp.GzipCompression),
-		otlploghttp.WithEndpoint("localhost:4318"),
+		otlploghttp.WithEndpoint(config.Config().OtelEndpoint),
 		otlploghttp.WithInsecure(),
 	)
 	if err != nil {

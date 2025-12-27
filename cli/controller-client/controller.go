@@ -49,3 +49,19 @@ func AddRunnerToController(controllerEndpoint string, runner runnermanifest.Runn
 
 	return nil
 }
+
+func RemoveRunnerFromController(endpoint string, id string) error {
+	response, err := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/runners/%s", endpoint, id), &bytes.Buffer{})
+
+	if err != nil {
+		return err
+	}
+
+	if response.Response.StatusCode == 204 {
+		return nil
+	}
+
+	body, _ := io.ReadAll(response.Body)
+
+	return errors.New(string(body))
+}

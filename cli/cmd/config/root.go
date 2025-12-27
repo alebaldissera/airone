@@ -23,7 +23,8 @@ var (
 			if initFlag {
 				fmt.Println("Creating a new configuration file")
 				cliconfig.Config = types.Config{
-					Runners: []types.RunnerConfig{},
+					Runners:     map[string]types.RunnerConfig{},
+					Controllers: map[string]types.ControllerConfig{},
 				}
 
 				if err := cliconfig.SaveConfig(); err == nil {
@@ -62,8 +63,11 @@ func GetConfigCommand() *cobra.Command {
 
 	addRunner.Flags().BoolVarP(&force, "force", "f", false, "Force the operation")
 	runner.AddCommand(addRunner)
-
 	runner.AddCommand(delRunner)
+
+	configRoot.AddCommand(controller)
+	controller.AddCommand(addController)
+	controller.AddCommand(delController)
 
 	return configRoot
 }

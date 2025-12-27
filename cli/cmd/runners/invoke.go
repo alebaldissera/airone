@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
-	"strings"
 	"time"
 
 	cliconfig "github.com/alebaldissera/airone/cli/cli-config"
@@ -16,8 +15,6 @@ import (
 var payload string
 var timeout int
 var runner string
-
-var positioal cobra.PositionalArgs
 
 var invokeCommand = &cobra.Command{
 	Use:     "invoke [NAME] [IMAGE]",
@@ -58,23 +55,17 @@ func getRunner() (error, string) {
 	if runner == "" {
 		r := rand.New(rand.NewSource(time.Now().UnixNano()))
 		i := r.Int() % len(cliconfig.Config.Runners)
-
-		return nil, cliconfig.Config.Runners[i].Endpoint
-	}
-
-	parts := strings.Split(runner, ":")
-	if len(parts) == 1 {
-		runner = runner + ":8080"
-	}
-
-	if !strings.HasPrefix(runner, "http://") {
-		runner = "http://" + runner
-	}
-
-	for _, r := range cliconfig.Config.Runners {
-		if r.Endpoint == runner {
-			return nil, runner
+		c := 0
+		for _, r := range cliconfig.Config.Runners {
+			if c == i {
+				return nil, r.Endpoint
+			}
+			c++
 		}
+	}
+
+	if r, ok := cliconfig.Config.Runners[runner]; ok {
+		return nil, r.Endpoint
 	}
 
 	return errors.New("unable to find the specified runner"), ""

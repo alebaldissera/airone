@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/alebaldissera/airone/cli/cmd/config"
+	"github.com/alebaldissera/airone/cli/cmd/controller"
 	"github.com/alebaldissera/airone/cli/cmd/runners"
 	"github.com/spf13/cobra"
 )
@@ -21,6 +22,7 @@ var rootCmd = &cobra.Command{
 func Execute() {
 	rootCmd.AddCommand(runners.GetRunnerCommand())
 	rootCmd.AddCommand(config.GetConfigCommand())
+	rootCmd.AddCommand(controller.GetControllerCommand())
 
 	if err := rootCmd.Execute(); err != nil {
 		log.Fatalln(err)

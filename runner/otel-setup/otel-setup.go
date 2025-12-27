@@ -86,7 +86,8 @@ func SetupOTelSDK(ctx context.Context) (func(context.Context) error, error) {
 	shutdownFuncs = append(shutdownFuncs, loggerProvider.Shutdown)
 	global.SetLoggerProvider(loggerProvider)
 
-	logger := otelslog.NewLogger(fmt.Sprintf("%s-%s-logger", constants.OTEL_SERVICE_NAMESPACE, constants.OTEL_SERVICE_NAME))
+	handler := otelslog.NewHandler(fmt.Sprintf("%s-%s-logger", constants.OTEL_SERVICE_NAMESPACE, constants.OTEL_SERVICE_NAME), otelslog.WithLoggerProvider(loggerProvider))
+	logger := slog.New(handler)
 	slog.SetDefault(logger)
 
 	return shutdown, err

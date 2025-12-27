@@ -1,4 +1,4 @@
-package types
+package runnermanifest
 
 // RunnerManifest base fields
 type RunnerManifestBase struct {

@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 
-	"github.com/alebaldissera/airone/controller/types"
+	runnermanifest "github.com/alebaldissera/airone/shared-types/runner-manifest"
 )
 
 // Adds to this interface all methods to perform actions on a database client
 type DBClient interface {
-	ListRunners(ctx context.Context) ([]*types.RunnerManifest, error)
-	AddRunner(ctx context.Context, runner *types.RunnerManifestBase) (*types.RunnerManifest, error)
+	ListRunners(ctx context.Context) ([]*runnermanifest.RunnerManifest, error)
+	AddRunner(ctx context.Context, runner *runnermanifest.RunnerManifestBase) (*runnermanifest.RunnerManifest, error)
 	RemoveRunner(ctx context.Context, runnerId string) error
 }
 

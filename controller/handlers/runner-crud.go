@@ -7,8 +7,8 @@ import (
 
 	"github.com/alebaldissera/airone/controller/constants"
 	"github.com/alebaldissera/airone/controller/db"
-	"github.com/alebaldissera/airone/controller/types"
 	"github.com/alebaldissera/airone/controller/utils"
+	runnermanifest "github.com/alebaldissera/airone/shared-types/runner-manifest"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 )
@@ -37,7 +37,7 @@ func CreateRunner(res http.ResponseWriter, req *http.Request) {
 	ctx, span := tracer.Start(req.Context(), "create runner")
 	defer span.End()
 
-	var runner types.RunnerManifestBase
+	var runner runnermanifest.RunnerManifestBase
 
 	decoder := json.NewDecoder(req.Body)
 	if err := decoder.Decode(&runner); err != nil {

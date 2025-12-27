@@ -5,14 +5,14 @@ import (
 	"log/slog"
 
 	dbController "github.com/alebaldissera/airone/controller/db"
-	"github.com/alebaldissera/airone/controller/types"
+	runnermanifest "github.com/alebaldissera/airone/shared-types/runner-manifest"
 	"github.com/surrealdb/surrealdb.go"
 	"go.opentelemetry.io/otel/codes"
 )
 
 // Adds here all methods to interact with the database, the public interface should match DBClient
 
-func (db *SurrealDBClient) AddRunner(ctx context.Context, runner *types.RunnerManifestBase) (*types.RunnerManifest, error) {
+func (db *SurrealDBClient) AddRunner(ctx context.Context, runner *runnermanifest.RunnerManifestBase) (*runnermanifest.RunnerManifest, error) {
 
 	ctx, span := tracer.Start(ctx, "add runner")
 	defer span.End()

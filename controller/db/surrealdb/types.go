@@ -1,8 +1,8 @@
 package surrealdb
 
 import (
-	"github.com/alebaldissera/airone/controller/types"
 	"github.com/alebaldissera/airone/controller/utils"
+	runnermanifest "github.com/alebaldissera/airone/shared-types/runner-manifest"
 	"github.com/surrealdb/surrealdb.go"
 	"github.com/surrealdb/surrealdb.go/pkg/models"
 )
@@ -12,14 +12,14 @@ type SurrealDBClient struct {
 }
 
 type SurrealDBRunnerManifest struct {
-	types.RunnerManifestBase
+	runnermanifest.RunnerManifestBase
 	ID *models.RecordID `json:"id,omitempty"`
 }
 
-func (manifest *SurrealDBRunnerManifest) ToGenericManifest() *types.RunnerManifest {
-	return &types.RunnerManifest{
+func (manifest *SurrealDBRunnerManifest) ToGenericManifest() *runnermanifest.RunnerManifest {
+	return &runnermanifest.RunnerManifest{
 		ID: string(utils.IgnoreError(manifest.ID.MarshalCBOR())),
-		RunnerManifestBase: types.RunnerManifestBase{
+		RunnerManifestBase: runnermanifest.RunnerManifestBase{
 			Host: manifest.Host,
 			Port: manifest.Port,
 		},

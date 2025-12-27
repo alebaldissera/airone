@@ -4,13 +4,13 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/alebaldissera/airone/controller/types"
 	"github.com/alebaldissera/airone/controller/utils"
+	runnermanifest "github.com/alebaldissera/airone/shared-types/runner-manifest"
 	"github.com/surrealdb/surrealdb.go"
 	"go.opentelemetry.io/otel/codes"
 )
 
-func (db *SurrealDBClient) ListRunners(ctx context.Context) ([]*types.RunnerManifest, error) {
+func (db *SurrealDBClient) ListRunners(ctx context.Context) ([]*runnermanifest.RunnerManifest, error) {
 	ctx, span := tracer.Start(ctx, "surrealdb list runners")
 	defer span.End()
 
@@ -21,7 +21,7 @@ func (db *SurrealDBClient) ListRunners(ctx context.Context) ([]*types.RunnerMani
 		return nil, err
 	}
 
-	return utils.Map(*res, func(e SurrealDBRunnerManifest) *types.RunnerManifest {
+	return utils.Map(*res, func(e SurrealDBRunnerManifest) *runnermanifest.RunnerManifest {
 		return e.ToGenericManifest()
 	}), nil
 }

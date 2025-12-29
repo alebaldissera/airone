@@ -43,7 +43,7 @@ With the flag --runner you can specify a runner, if not a random registered runn
 
 		err, result := runnerclient.InvokeFunction(endpoint, name, image, payload, timeout)
 		if err != nil {
-			color.Redf("%s]\n", err.Error())
+			color.Redf("%s\n", err.Error())
 			return
 		}
 

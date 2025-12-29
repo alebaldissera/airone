@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -52,7 +53,9 @@ func run() error {
 		http.HandleFunc("POST /invocations/{id}/result", handler.HandleFunctionResponse)
 		http.HandleFunc("GET /statistics/generic", statistics.GetStatistics)
 
-		srvErr <- http.ListenAndServe(fmt.Sprintf(":%d", config.Config().Port), nil)
+		httpBindAddress := fmt.Sprintf(":%d", config.Config().Port)
+		slog.InfoContext(ctx, fmt.Sprintf("Binding http server to %s", httpBindAddress))
+		srvErr <- http.ListenAndServe(httpBindAddress, nil)
 	}()
 
 	// Wait for interruption.

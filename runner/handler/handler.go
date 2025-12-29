@@ -41,6 +41,8 @@ func HandleFunctionEvents(res http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		slog.ErrorContext(ctx, "Invalid function")
 		span.SetStatus(codes.Error, "Invalid function")
+		res.WriteHeader(404)
+		res.Write([]byte("function or instance not found"))
 		return
 	}
 
@@ -90,6 +92,7 @@ func HandleInvokeFunction(res http.ResponseWriter, req *http.Request) {
 	}
 	span.AddEvent("JSON decoded successfully")
 	span.SetAttributes(attribute.String("function", body.FunctionName))
+	span.SetAttributes(attribute.String("image", body.ContainerImage))
 	slog.InfoContext(ctx, fmt.Sprintf("Handling invoking %s function with payload %s", body.FunctionName, body.Payload))
 
 	// start the listener

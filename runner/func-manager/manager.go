@@ -222,11 +222,13 @@ func (i *FunctionInstance) Execute(ctx, streamContext context.Context, loggerPro
 
 	i.ReadySignal.AddObserver(ready)
 	defer i.ReadySignal.RemoveObserver(ready)
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
 	go func() {
+		span.AddEvent("Starting container")
 		res <- dockerClient.ContainerStart(ctx, i.ContainerId, container.StartOptions{})
+		span.AddEvent("Start container returned")
 		connectStreamsToContainer(streamContext, i.ContainerId, i.FunctionName, loggerProvider)
 	}()
 
@@ -326,6 +328,8 @@ func InvokeFunction(ctx context.Context, manifest *types.FunctionManifest, invoc
 
 	if instance == nil {
 		if i, err := f.CreateInstance(ctx); err != nil {
+			slog.ErrorContext(ctx, err.Error())
+			slog.ErrorContext(ctx, "Unable to create the container instance")
 			return -1, err
 		} else {
 			instance = i
@@ -336,6 +340,8 @@ func InvokeFunction(ctx context.Context, manifest *types.FunctionManifest, invoc
 	if !instance.IsReady {
 		slog.InfoContext(ctx, "Launching function "+manifest.FunctionName)
 		if err := instance.Execute(ctx, f.Context, f.LoggerProvider); err != nil {
+			slog.ErrorContext(ctx, err.Error())
+			slog.ErrorContext(ctx, "Unable to execute the container instance")
 			delete(f.FunctionPool, instance.Id)
 			return -1, err
 		}

@@ -82,6 +82,10 @@ func InvokeFunction(endpoint, name, image, payload string, timeout int) (error, 
 		return err, ""
 	}
 
+	if res.StatusCode != 200 {
+		return fmt.Errorf("Unable to launch the function. Status code: %d", res.StatusCode), ""
+	}
+
 	outBuf, err := io.ReadAll(res.Body)
 	return err, string(outBuf)
 }

@@ -37,6 +37,8 @@ func run() error {
 		http.HandleFunc("GET /runners", handlers.ListRunners)
 		http.HandleFunc("DELETE /runners/{id}", handlers.RemoveRunner)
 
+		http.HandleFunc("POST /functions/{name}/invoke", handlers.InvokeFunction)
+
 		srvErr <- http.ListenAndServe(":9000", nil)
 	}()
 

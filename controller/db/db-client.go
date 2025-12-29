@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	functionmanifest "github.com/alebaldissera/airone/shared-types/function-manifest"
 	runnermanifest "github.com/alebaldissera/airone/shared-types/runner-manifest"
 )
 
@@ -12,9 +13,12 @@ type DBClient interface {
 	ListRunners(ctx context.Context) ([]*runnermanifest.RunnerManifest, error)
 	AddRunner(ctx context.Context, runner *runnermanifest.RunnerManifestBase) (*runnermanifest.RunnerManifest, error)
 	RemoveRunner(ctx context.Context, runnerId string) error
+
+	GetFunction(ctx context.Context, name string) (*functionmanifest.FunctionManifest, error)
 }
 
 var Database DBClient
 
 var RecordAlreadyExistsError = errors.New("record already exists")
 var NoRecordDeleted = errors.New("no record deleted")
+var NoRecordFound = errors.New("no record found")

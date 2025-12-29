@@ -2,8 +2,9 @@ package workers
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/alebaldissera/airone/controller/constants"
@@ -17,7 +18,15 @@ import (
 	"go.opentelemetry.io/otel/codes"
 )
 
+var NoWorkerAvailable = errors.New("no worker available")
 var workers []*types.Worker
+
+func workerSorter(a, b *types.Worker) int {
+	if a.UsageStatistics.CPU > 90 || a.UsageStatistics.RAM > 90 {
+		return 1
+	}
+	return (a.UsageStatistics.RunningInstances + int(a.UsageStatistics.CPU) + int(a.UsageStatistics.RAM)) - (b.UsageStatistics.RunningInstances + int(b.UsageStatistics.CPU) + int(b.UsageStatistics.RAM))
+}
 
 func mapSummaryToWorker(manifest *runnermanifest.RunnerManifest, summary *runnerfunctionsummary.Summary) types.Worker {
 	return types.Worker{
@@ -54,6 +63,7 @@ func checkRunnerConnection(ctx context.Context, manifest *runnermanifest.RunnerM
 	return nil
 }
 
+// Health check all the runners and sort them form the lowest usage to the highest
 func HealthCheckLoop(ctx context.Context) {
 	for {
 		ctx, span := otel.GetTracerProvider().Tracer(constants.OTEL_NAME).Start(ctx, "health check loop")
@@ -66,7 +76,8 @@ func HealthCheckLoop(ctx context.Context) {
 					return i != nil
 				},
 			)
-			slog.InfoContext(ctx, fmt.Sprintf("found %d runners online", len(workers)))
+			slices.SortFunc(workers, workerSorter)
+			// slog.InfoContext(ctx, fmt.Sprintf("found %d runners online", len(workers)))
 			span.SetStatus(codes.Ok, "health check completed")
 		} else {
 			span.SetStatus(codes.Error, "unable to complete health check")
@@ -76,4 +87,13 @@ func HealthCheckLoop(ctx context.Context) {
 		// wait for the next loop
 		time.Sleep(15 * time.Second)
 	}
+}
+
+// Get the worker with the lowest usage
+func GetWorker() (*types.Worker, error) {
+	if len(workers) == 0 {
+		return nil, NoWorkerAvailable
+	}
+
+	return workers[0], nil
 }

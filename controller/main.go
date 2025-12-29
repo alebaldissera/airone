@@ -12,6 +12,7 @@ import (
 	"github.com/alebaldissera/airone/controller/db/surrealdb"
 	"github.com/alebaldissera/airone/controller/handlers"
 	otel_setup "github.com/alebaldissera/airone/controller/otel-setup"
+	"github.com/alebaldissera/airone/controller/workers"
 )
 
 func run() error {
@@ -38,6 +39,8 @@ func run() error {
 
 		srvErr <- http.ListenAndServe(":9000", nil)
 	}()
+
+	go workers.HealthCheckLoop(ctx)
 
 	// Wait for interruption.
 	select {

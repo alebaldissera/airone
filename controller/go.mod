@@ -4,6 +4,7 @@ go 1.25.5
 
 require (
 	github.com/alebaldissera/airone/shared-types v0.0.0
+	github.com/alebaldissera/airone/go-clients v0.0.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.14.0
 	go.opentelemetry.io/otel v1.39.0
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp v0.15.0
@@ -42,3 +43,4 @@ require (
 )
 
 replace github.com/alebaldissera/airone/shared-types => ../shared-types
+replace github.com/alebaldissera/airone/go-clients => ../go-clients

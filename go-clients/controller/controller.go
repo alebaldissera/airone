@@ -1,4 +1,4 @@
-package controllerclient
+package controller
 
 import (
 	"bytes"
@@ -29,7 +29,7 @@ func ListControllerRunners(endpoint string) ([]runnermanifest.RunnerManifest, er
 	return runners, err
 }
 
-func AddRunnerToController(controllerEndpoint string, runner runnermanifest.RunnerManifestBase) error {
+func AddRunnerToController(endpoint string, runner runnermanifest.RunnerManifestBase) error {
 	var buf bytes.Buffer
 	encoder := json.NewEncoder(&buf)
 
@@ -37,7 +37,7 @@ func AddRunnerToController(controllerEndpoint string, runner runnermanifest.Runn
 		return err
 	}
 
-	response, err := client.Post(controllerEndpoint+"/runners", "application/json", &buf)
+	response, err := client.Post(endpoint+"/runners", "application/json", &buf)
 	if err != nil {
 		return err
 	}

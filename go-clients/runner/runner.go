@@ -1,4 +1,4 @@
-package runnerclient
+package runner
 
 import (
 	"bytes"
@@ -18,6 +18,10 @@ var client = &http.Client{
 	Timeout: 30 * time.Second,
 }
 
+func GetEndpoint(host string, port int32) string {
+	return fmt.Sprintf("http://%s:%d", host, port)
+}
+
 func CheckConnection(endpoint string) error {
 	res, err := client.Get(endpoint + "/statistics/generic")
 	if err != nil {
@@ -27,9 +31,6 @@ func CheckConnection(endpoint string) error {
 	if res.StatusCode == 200 {
 		return nil
 	}
-
-	fmt.Println(res.StatusCode)
-	fmt.Println(res.Body)
 
 	return errors.New("unable to connect to the runner")
 }
@@ -41,16 +42,16 @@ func GetSummary(endpoint string) (error, *runnerfunctionsummary.Summary) {
 	}
 
 	if res.StatusCode == 200 {
-		summary := &runnerfunctionsummary.Summary{}
+		var summary runnerfunctionsummary.Summary
 
 		decoder := json.NewDecoder(res.Body)
-		err = decoder.Decode(summary)
+		err = decoder.Decode(&summary)
 
 		if err != nil {
 			return err, nil
 		}
 
-		return nil, summary
+		return nil, &summary
 	}
 
 	fmt.Println(res.StatusCode)

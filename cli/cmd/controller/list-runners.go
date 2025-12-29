@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	cliconfig "github.com/alebaldissera/airone/cli/cli-config"
-	controllerclient "github.com/alebaldissera/airone/cli/controller-client"
+	controllerclient "github.com/alebaldissera/airone/go-clients/controller"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 )

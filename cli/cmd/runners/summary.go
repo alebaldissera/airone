@@ -4,7 +4,7 @@ import (
 	"strconv"
 
 	cliconfig "github.com/alebaldissera/airone/cli/cli-config"
-	runnerclient "github.com/alebaldissera/airone/cli/runner-client"
+	runnerclient "github.com/alebaldissera/airone/go-clients/runner"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 )

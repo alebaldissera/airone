@@ -6,8 +6,8 @@ import (
 	"strconv"
 
 	cliconfig "github.com/alebaldissera/airone/cli/cli-config"
-	runnerclient "github.com/alebaldissera/airone/cli/runner-client"
 	"github.com/alebaldissera/airone/cli/types"
+	runnerclient "github.com/alebaldissera/airone/go-clients/runner"
 	"github.com/fatih/color"
 	"github.com/spf13/cobra"
 )

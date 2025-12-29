@@ -4,6 +4,7 @@ go 1.25.5
 
 require (
 	github.com/alebaldissera/airone/shared-types v0.0.0
+	github.com/alebaldissera/airone/go-clients v0.0.0
 	github.com/fatih/color v1.18.0
 	github.com/pterm/pterm v0.12.82
 	github.com/spf13/cobra v1.10.2
@@ -29,3 +30,4 @@ require (
 )
 
 replace github.com/alebaldissera/airone/shared-types => ../shared-types
+replace github.com/alebaldissera/airone/go-clients => ../go-clients

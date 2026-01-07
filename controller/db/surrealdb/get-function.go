@@ -28,5 +28,6 @@ func (db *SurrealDBClient) GetFunction(ctx context.Context, name string) (*funct
 		return nil, dbclient.NoRecordFound
 	}
 
+	span.SetStatus(codes.Ok, "ok")
 	return (*result)[0].Result[0].ToGenericManifest(), nil
 }

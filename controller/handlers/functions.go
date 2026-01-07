@@ -1,29 +1,23 @@
 package handlers
 
 import (
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 
+	"github.com/alebaldissera/airone/controller/constants"
 	"github.com/alebaldissera/airone/controller/db"
 	"github.com/alebaldissera/airone/controller/utils"
 	"github.com/alebaldissera/airone/controller/workers"
-	runnerclient "github.com/alebaldissera/airone/go-clients/runner"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 )
+
+var tracer = otel.GetTracerProvider().Tracer(constants.OTEL_NAME)
 
 func InvokeFunction(res http.ResponseWriter, req *http.Request) {
 	ctx, span := tracer.Start(req.Context(), "invoke function")
 	defer span.End()
-
-	runner, err := workers.GetWorker()
-	if err != nil {
-		span.SetStatus(codes.Error, "no worker available")
-		res.WriteHeader(500)
-		res.Write([]byte("no worker available"))
-		return
-	}
 
 	name := req.PathValue("name")
 	if name == "" {
@@ -43,22 +37,23 @@ func InvokeFunction(res http.ResponseWriter, req *http.Request) {
 
 	payload := string(utils.IgnoreError(io.ReadAll(req.Body)))
 
-	endpoint := runnerclient.GetEndpoint(runner.Manifest.Host, runner.Manifest.Port)
+	invocation := workers.CreateInvocation(ctx, manifest, payload)
+	workers.SendInvocation(invocation)
+	span.AddEvent("invocation sent")
 
-	slog.InfoContext(ctx, fmt.Sprintf("running function %s in runner %s with image %s", name, endpoint, manifest.Image))
-
-	err, invokeResponse := runnerclient.InvokeFunction(endpoint, manifest.Name, manifest.Image, payload, manifest.Timeout)
-
-	if err != nil {
-		span.SetStatus(codes.Error, "unable to invoke function")
-		slog.ErrorContext(ctx, err.Error())
-
+	select {
+	case result := <-invocation.ResponseChannel:
+		res.WriteHeader(200)
+		res.Write([]byte(result))
+		span.SetStatus(codes.Ok, "function invoked")
+	case err = <-invocation.ErrorChannel:
 		res.WriteHeader(500)
-		res.Write([]byte("unable to invoke function"))
-		return
+		res.Write([]byte(err.Error()))
+		slog.ErrorContext(ctx, err.Error())
+		span.SetStatus(codes.Error, "invocation failed")
+	case <-ctx.Done():
+		res.WriteHeader(500)
+		res.Write([]byte("unknown error"))
+		span.SetStatus(codes.Error, "unknown error")
 	}
-
-	res.WriteHeader(200)
-	res.Write([]byte(invokeResponse))
-	span.SetStatus(codes.Ok, "function invoked")
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -30,19 +31,22 @@ func run() error {
 	}()
 
 	surrealdb.Init(ctx)
+	workers.Init()
 
 	srvErr := make(chan error, 1)
 	go func() {
-		http.HandleFunc("POST /runners", handlers.CreateRunner)
-		http.HandleFunc("GET /runners", handlers.ListRunners)
-		http.HandleFunc("DELETE /runners/{id}", handlers.RemoveRunner)
+		// http.HandleFunc("POST /runners", handlers.CreateRunner)
+		// http.HandleFunc("GET /runners", handlers.ListRunners)
+		// http.HandleFunc("DELETE /runners/{id}", handlers.RemoveRunner)
+
+		http.HandleFunc("POST /runners/feedback", handlers.PushFeedbackHandler)
 
 		http.HandleFunc("POST /functions/{name}/invoke", handlers.InvokeFunction)
 
-		srvErr <- http.ListenAndServe(":9000", nil)
+		srvErr <- http.ListenAndServe(fmt.Sprintf(":%d", config.Config().Port), nil)
 	}()
 
-	go workers.HealthCheckLoop(ctx)
+	// go workers.HealthCheckLoop(ctx)
 
 	// Wait for interruption.
 	select {

@@ -35,6 +35,8 @@ func run() error {
 	dockerClient := funcmanager.Init()
 	defer dockerClient.Close()
 
+	go statistics.FeedbackPush()
+
 	// srv := &http.Server{
 	// 	Addr:        ":8080",
 	// 	BaseContext: func(_ net.Listener) context.Context { return ctx },
@@ -51,7 +53,7 @@ func run() error {
 		// Function endpoint
 		http.HandleFunc("/functions/{name}/{id}/events", handler.HandleFunctionEvents)
 		http.HandleFunc("POST /invocations/{id}/result", handler.HandleFunctionResponse)
-		http.HandleFunc("GET /statistics/generic", statistics.GetStatistics)
+		http.HandleFunc("GET /statistics/generic", statistics.GetStatisticsHandler)
 
 		httpBindAddress := fmt.Sprintf(":%d", config.Config().Port)
 		slog.InfoContext(ctx, fmt.Sprintf("Binding http server to %s", httpBindAddress))

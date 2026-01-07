@@ -1,12 +1,13 @@
 package types
 
-import runnermanifest "github.com/alebaldissera/airone/shared-types/runner-manifest"
+import (
+	"time"
+
+	runnerfunctionsummary "github.com/alebaldissera/airone/shared-types/runner-function-summary"
+)
 
 type Worker struct {
-	Manifest        runnermanifest.RunnerManifest
-	UsageStatistics struct {
-		CPU              float64
-		RAM              float64
-		RunningInstances int
-	}
+	Endpoint       string
+	HeartbeatTimer *time.Timer
+	WorkerSummary  runnerfunctionsummary.Summary
 }

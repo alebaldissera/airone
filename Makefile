@@ -2,7 +2,7 @@
 include .env
 .ONESHELL:
 
-all: runner runtime-all example-all
+all: runner controller runtime-all example-all
 
 runtime-all: runtime-ts-docker
 
@@ -13,6 +13,10 @@ clean:
 
 runner:
 	cd runner
+	go build
+
+controller:
+	cd controller
 	go build
 
 runtime-ts:

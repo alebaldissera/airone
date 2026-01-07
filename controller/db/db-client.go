@@ -5,14 +5,14 @@ import (
 	"errors"
 
 	functionmanifest "github.com/alebaldissera/airone/shared-types/function-manifest"
-	runnermanifest "github.com/alebaldissera/airone/shared-types/runner-manifest"
 )
 
 // Adds to this interface all methods to perform actions on a database client
 type DBClient interface {
-	ListRunners(ctx context.Context) ([]*runnermanifest.RunnerManifest, error)
-	AddRunner(ctx context.Context, runner *runnermanifest.RunnerManifestBase) (*runnermanifest.RunnerManifest, error)
-	RemoveRunner(ctx context.Context, runnerId string) error
+	// ListRunners(ctx context.Context) ([]*runnermanifest.RunnerManifest, error)
+	// AddRunner(ctx context.Context, runner *runnermanifest.RunnerManifestBase) (*runnermanifest.RunnerManifest, error)
+	// RemoveRunner(ctx context.Context, runnerId string) error
+	// GetRunnerByHostAndPort(ctx context.Context, host string, port int32) (*runnermanifest.RunnerManifest, error)
 
 	GetFunction(ctx context.Context, name string) (*functionmanifest.FunctionManifest, error)
 }

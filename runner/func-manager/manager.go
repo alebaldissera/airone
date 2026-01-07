@@ -525,3 +525,26 @@ func connectStreamsToContainer(ctx context.Context, containerId, functionName st
 	slog.InfoContext(ctx, "log stream finished")
 	span.SetStatus(codes.Ok, "log stream finished")
 }
+
+func GetImages() map[string]string {
+	images, err := dockerClient.ImageList(context.Background(), image.ListOptions{})
+
+	if err != nil {
+		slog.Error(err.Error())
+	}
+
+	imageMap := make(map[string]string)
+
+	for _, image := range images {
+		hash := image.ID
+
+		if len(image.RepoTags) > 0 {
+			tag := image.RepoTags[0]
+			imageMap[tag] = hash
+
+			slog.Debug("%s %s", tag, hash)
+		}
+	}
+
+	return imageMap
+}

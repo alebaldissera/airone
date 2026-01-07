@@ -35,9 +35,6 @@ func run() error {
 
 	srvErr := make(chan error, 1)
 	go func() {
-		// http.HandleFunc("POST /runners", handlers.CreateRunner)
-		// http.HandleFunc("GET /runners", handlers.ListRunners)
-		// http.HandleFunc("DELETE /runners/{id}", handlers.RemoveRunner)
 
 		http.HandleFunc("POST /runners/feedback", handlers.PushFeedbackHandler)
 
@@ -45,8 +42,6 @@ func run() error {
 
 		srvErr <- http.ListenAndServe(fmt.Sprintf(":%d", config.Config().Port), nil)
 	}()
-
-	// go workers.HealthCheckLoop(ctx)
 
 	// Wait for interruption.
 	select {

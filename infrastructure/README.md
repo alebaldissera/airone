@@ -16,6 +16,15 @@ This `docker-compose` template deploy a simple infrastructure of the following p
 
 This template is required to collect all the telemetry data coming from the software.
 
+## `persistency`
+
+This `docker-compose` template deploy a simple infrastructure of the following:
+
+- SurrealDB
+- Surrealist
+
+This template is required to provide persistency to the controller.
+
 ## `registry`
 
 This `docker-compose` template deploy a simple infrastructure for a Docker registry:

@@ -11,3 +11,14 @@ To deploy this template:
 docker compose create
 docker compose up
 ```
+
+## Setup Surrealist
+
+Create a new connection with the following parameters:
+
+- Remote address
+    - Protocol: `WS`
+    - Address: `localhost:8080`
+- Authentication: `Root`
+    - Username: `airone`
+    - Password: `airone`

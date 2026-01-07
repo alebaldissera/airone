@@ -27,7 +27,5 @@ func GetControllerCommand() *cobra.Command {
 	controllerName = controllerCommand.PersistentFlags().StringP("name", "n", "", "Specify the name of the controller")
 	controllerCommand.AddCommand(runnerCommand)
 
-	runnerCommand.AddCommand(getListRunnerCommand())
-
 	return controllerCommand
 }

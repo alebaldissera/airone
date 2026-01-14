@@ -11,6 +11,7 @@ import (
 
 	"github.com/alebaldissera/airone/controller/config"
 	"github.com/alebaldissera/airone/controller/db/surrealdb"
+	functionbuild "github.com/alebaldissera/airone/controller/function-build"
 	"github.com/alebaldissera/airone/controller/handlers"
 	otel_setup "github.com/alebaldissera/airone/controller/otel-setup"
 	"github.com/alebaldissera/airone/controller/workers"
@@ -20,6 +21,8 @@ func run() error {
 	// Handle SIGINT gracefully
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+
+	functionbuild.Init()
 
 	// // Setup OTLP
 	otelShutdown, err := otel_setup.SetupOTelSDK(ctx)
@@ -39,6 +42,10 @@ func run() error {
 		http.HandleFunc("POST /runners/feedback", handlers.PushFeedbackHandler)
 
 		http.HandleFunc("POST /functions/{name}/invoke", handlers.InvokeFunction)
+
+		http.HandleFunc("POST /functions", handlers.CreateFunction)
+		http.HandleFunc("PUT /functions/{name}/code", handlers.UpdateFunctionCode)
+		http.HandleFunc("DELETE /functions/{name}", handlers.DeleteFunction)
 
 		srvErr <- http.ListenAndServe(fmt.Sprintf(":%d", config.Config().Port), nil)
 	}()

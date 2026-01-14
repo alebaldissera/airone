@@ -1,6 +1,7 @@
 package surrealdb
 
 import (
+	"github.com/alebaldissera/airone/controller/types"
 	"github.com/alebaldissera/airone/controller/utils"
 	functionmanifest "github.com/alebaldissera/airone/shared-types/function-manifest"
 	"github.com/surrealdb/surrealdb.go"
@@ -23,6 +24,26 @@ func (manifest *SurrealDBFunctionManifest) ToGenericManifest() *functionmanifest
 			Name:    manifest.Name,
 			Image:   manifest.Image,
 			Timeout: manifest.Timeout,
+		},
+	}
+}
+
+type SurrealDBCreateFunctionTask struct {
+	types.CreateFunctionTask
+	ID *models.RecordID `json:"id,omitempty"`
+}
+
+func (task *SurrealDBCreateFunctionTask) ToGenericTask() *types.CreateFunctionTask {
+	return &types.CreateFunctionTask{
+		ID: string(utils.IgnoreError(task.ID.MarshalCBOR())),
+		BaseCreateFunctionTask: types.BaseCreateFunctionTask{
+			FunctionName: task.FunctionName,
+			TaskId:       task.TaskId,
+			Memory:       task.Memory,
+			Timeout:      task.Timeout,
+			Runtime:      task.Runtime,
+			ZipPath:      task.ZipPath,
+			Status:       task.Status,
 		},
 	}
 }

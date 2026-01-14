@@ -14,6 +14,7 @@ type ConfigStruct struct {
 	Port       int
 	InstanceId string
 	Database   DatabaseConfig
+	Registry   string
 }
 
 var config *ConfigStruct
@@ -30,6 +31,8 @@ func Init() {
 	dbUser := flag.String("db-user", "airone", "SurrealDB username")
 	dbPassword := flag.String("db-pws", "airone", "SurrealDB password")
 
+	registryUrl := flag.String("registry-url", "localhost:80", "Base URL of the image registry")
+
 	flag.Parse()
 
 	config.Host = *host
@@ -39,6 +42,7 @@ func Init() {
 	config.Database.Port = *dbPort
 	config.Database.Username = *dbUser
 	config.Database.Password = *dbPassword
+	config.Registry = *registryUrl
 }
 
 func Config() ConfigStruct {

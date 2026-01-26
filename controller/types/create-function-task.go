@@ -1,15 +1,26 @@
+// This package contains types related to the controller
 package types
 
+// This struct describe a function creation task
+// The creation process is asynchronous and this structure contains the metadata required to track the process
 type BaseCreateFunctionTask struct {
-	TaskId       string `json:"taskId"`
+	// Unique ID for the task
+	TaskId string `json:"taskId"`
+	// Function name related to the task
 	FunctionName string `json:"functionName"`
-	Memory       int    `json:"memory"`
-	Timeout      int    `json:"timeout"`
-	Runtime      string `json:"runtime"`
-	ZipPath      string `json:"zipPath"`
-	Status       string `json:"status"`
+	// Memory required by the function
+	Memory int `json:"memory"`
+	// Function's timeout
+	Timeout int `json:"timeout"`
+	// Function's runtime
+	Runtime string `json:"runtime"`
+	// Path to the user's uploaded code
+	ZipPath string `json:"zipPath"`
+	// Current task status
+	Status string `json:"status"`
 }
 
+// This structure contains a string serialized ID of the database record
 type CreateFunctionTask struct {
 	ID string `json:"id"`
 	BaseCreateFunctionTask

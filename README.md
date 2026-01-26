@@ -18,14 +18,13 @@ Inspired by AWS Lambda and Cloudflare Workers with the dream of self-hosting.
 
 ## A brief explanation of the structure of the system
 
-The system is composed by a set of independent components that has a singole responsibility:
+The system is composed by a set of independent components that has a single responsibility:
 
 - Runner handle the function execution.
-- Registry handle the function building process and the distribution to runners.
-- Load Balancer handle the distribution of the workload and act as a reverse proxy for the Registry
+- Controller handle the distribution of the workload
 - Monitoring collects data form the other components, I used Grafana products to handle this part.
 - CLI to interact with the system.
-- Event Connector handle the interaction with events.
+- Event Connector handle the interaction with events (not developed yet).
 
 ## Technologies involved
 
@@ -34,7 +33,6 @@ Here a more or less exhausting list of technologies involved:
 - GO
 - Typescript
 - Docker
-- QEMU (I need VMs to create a decent testing environment, the go to OS is Alpine Linux to save resources)
 - HTTP/2 and SSE
 
 ### Why Docker containers?
@@ -72,10 +70,12 @@ Here the folder structure:
 - `event-connector`: contains the main software of the event connector.
 - `examples`: contains a set of example functions.
 - `infrastructure`: contains a subfolder for each set of infrastructure required to run the software.
-- `load-balancer`: contains the main source of the load balancer.
-- `registry`: contains the main source of the registry and function builder.
+- `controller`: contains the main source of the controller.
 - `runner`: contains the main source of the runner.
 - `runtime`: contains all the supported runtimes, there is a subfolder for each supported language.
+- `go-clients`: contains helper function to interact with different part of the system.
+- `shared-types`: contains all the shared types between components.
+- `scripts`: set of script used under development.
 
 ## Contributions
 

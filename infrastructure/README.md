@@ -31,7 +31,3 @@ This `docker-compose` template deploy a simple infrastructure for a Docker regis
 
 - Docker registry: the official image to build a docker registry.
 - Frontend: A simple UI to inspect the registry provided by [this project](https://github.com/Joxit/docker-registry-ui).
-
-## `vms`
-
-This folder contains documentation and a set of scripts to properly setup a virtual machine to deploy other infrastructure templates or the software itself.

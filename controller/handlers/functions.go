@@ -104,7 +104,7 @@ func CreateFunction(res http.ResponseWriter, req *http.Request) {
 	// The function exists, I cannot proceed
 	if err == nil {
 		span.SetStatus(codes.Error, "another function with the same name already exists")
-		slog.ErrorContext(ctx, err.Error())
+		slog.ErrorContext(ctx, "function already exists")
 		res.WriteHeader(400)
 		res.Write([]byte("another function with the same name already exists"))
 		return
@@ -140,9 +140,9 @@ func CreateFunction(res http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	if http.DetectContentType(fileBytes) != "application/zip" {
+	if fileType := http.DetectContentType(fileBytes); fileType != "application/zip" {
 		span.SetStatus(codes.Error, "invalid source file type")
-		slog.ErrorContext(ctx, err.Error())
+		slog.ErrorContext(ctx, "incorrect file type "+fileType)
 		res.WriteHeader(400)
 		res.Write([]byte("invalid source file type"))
 		return
@@ -165,7 +165,7 @@ func CreateFunction(res http.ResponseWriter, req *http.Request) {
 		Timeout:      createDto.Timeout,
 		Runtime:      createDto.Runtime,
 		ZipPath:      zipFilePath,
-		Status:       "INITIALIZED",
+		TaskStatus:   "INITIALIZED",
 	})
 
 	if err != nil && !errors.Is(err, db.RecordAlreadyExistsError) {
@@ -180,6 +180,11 @@ func CreateFunction(res http.ResponseWriter, req *http.Request) {
 		res.WriteHeader(400)
 		res.Write([]byte("function already exists"))
 		return
+	} else if err != nil {
+		span.SetStatus(codes.Error, "unknown error while creating db record")
+		slog.ErrorContext(ctx, err.Error())
+		res.WriteHeader(500)
+		res.Write([]byte(err.Error()))
 	}
 
 	// start build task
@@ -279,7 +284,7 @@ func UpdateFunctionCode(res http.ResponseWriter, req *http.Request) {
 		Timeout:      functionManifest.Timeout,
 		Runtime:      "node:jod-0.0.0", // functionManifest.Runtime, TODO: update this when value available
 		ZipPath:      zipFilePath,
-		Status:       "INITIALIZED",
+		TaskStatus:   "INITIALIZED",
 	})
 
 	if err != nil && !errors.Is(err, db.RecordAlreadyExistsError) {

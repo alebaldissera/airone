@@ -17,7 +17,7 @@ type BaseCreateFunctionTask struct {
 	// Path to the user's uploaded code
 	ZipPath string `json:"zipPath"`
 	// Current task status
-	Status string `json:"status"`
+	TaskStatus string `json:"taskStatus"`
 }
 
 // This structure contains a string serialized ID of the database record

@@ -29,7 +29,7 @@ func (manifest *SurrealDBFunctionManifest) ToGenericManifest() *functionmanifest
 }
 
 type SurrealDBCreateFunctionTask struct {
-	types.CreateFunctionTask
+	types.BaseCreateFunctionTask
 	ID *models.RecordID `json:"id,omitempty"`
 }
 
@@ -43,7 +43,7 @@ func (task *SurrealDBCreateFunctionTask) ToGenericTask() *types.CreateFunctionTa
 			Timeout:      task.Timeout,
 			Runtime:      task.Runtime,
 			ZipPath:      task.ZipPath,
-			Status:       task.Status,
+			TaskStatus:   task.TaskStatus,
 		},
 	}
 }

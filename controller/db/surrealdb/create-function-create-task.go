@@ -2,10 +2,12 @@ package surrealdb
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
+	"log/slog"
 
 	"github.com/alebaldissera/airone/controller/db"
 	"github.com/alebaldissera/airone/controller/types"
+	"github.com/alebaldissera/airone/controller/utils"
 	"github.com/surrealdb/surrealdb.go"
 	"github.com/surrealdb/surrealdb.go/pkg/models"
 	"go.opentelemetry.io/otel/attribute"
@@ -17,25 +19,31 @@ func (surreal *SurrealDBClient) CreateFunctionCreateTask(ctx context.Context, ta
 
 	span.SetAttributes(attribute.String("function name", taskDescriptor.FunctionName))
 
+	slog.DebugContext(ctx, string(utils.IgnoreError(json.Marshal(taskDescriptor))))
+
 	// Check if the function exists, otherwise the operation is an update
 	record, err := surrealdb.Query[[]SurrealDBCreateFunctionTask](ctx, surreal.DB, "SELECT * FROM create_function_task WHERE name = @functionName", map[string]any{
 		"functionName": taskDescriptor.FunctionName,
 	})
 
 	if err != nil {
+		slog.ErrorContext(ctx, err.Error())
 		return nil, err
 	}
 
 	if len((*record)[0].Result) != 0 {
 		return nil, db.RecordAlreadyExistsError
 	}
+	span.AddEvent("no-function-found")
 
 	recordId := models.NewRecordID("create_function_task", taskDescriptor.TaskId)
 	res, err := surrealdb.Create[SurrealDBCreateFunctionTask](ctx, surreal.DB, recordId, taskDescriptor)
 	if err != nil {
+		slog.ErrorContext(ctx, err.Error())
 		return nil, err
 	}
 
+	span.AddEvent("task-created")
 	return res.ToGenericTask(), nil
 }
 
@@ -48,10 +56,10 @@ func (surreal *SurrealDBClient) UpdateFunctionCreateTaskStatus(ctx context.Conte
 		attribute.String("status", status),
 	)
 
-	recordID := models.NewRecordID("create_function_task", taskId)
-	updateQuery := fmt.Sprintf("UPDATE %s SET status = @newStatus", recordID.String())
-	res, err := surrealdb.Query[[]SurrealDBCreateFunctionTask](ctx, surreal.DB, updateQuery, map[string]any{
+	// recordID := models.NewRecordID("create_function_task", taskId)
+	res, err := surrealdb.Query[[]SurrealDBCreateFunctionTask](ctx, surreal.DB, "UPDATE $id SET taskStatus = $newStatus", map[string]any{
 		"newStatus": status,
+		"id":        models.NewRecordID("create_function_task", taskId),
 	})
 
 	if err != nil {

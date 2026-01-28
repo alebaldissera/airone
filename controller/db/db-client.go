@@ -23,7 +23,7 @@ type DBClient interface {
 	// A creation process is completely asynchronous and is tracked by a creation task
 	CreateFunctionCreateTask(ctx context.Context, taskDescriptor types.BaseCreateFunctionTask) (*types.CreateFunctionTask, error)
 	// Update the status of a function creation task.
-	UpdateFunctionCreateTaskStatus(ctx context.Context, taskId, status string) (*types.CreateFunctionTask, error)
+	UpdateFunctionCreateTaskStatus(ctx context.Context, taskId string, status types.CreateFunctionTaskStatus) (*types.CreateFunctionTask, error)
 }
 
 var Database DBClient

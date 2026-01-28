@@ -1,6 +1,8 @@
 // This package contains types related to the controller
 package types
 
+type CreateFunctionTaskStatus string
+
 // This struct describe a function creation task
 // The creation process is asynchronous and this structure contains the metadata required to track the process
 type BaseCreateFunctionTask struct {
@@ -17,7 +19,7 @@ type BaseCreateFunctionTask struct {
 	// Path to the user's uploaded code
 	ZipPath string `json:"zipPath"`
 	// Current task status
-	TaskStatus string `json:"taskStatus"`
+	TaskStatus CreateFunctionTaskStatus `json:"taskStatus"`
 	// Function version, is the next function version, used by update tasks
 	FunctionVersion int `json:"functionVersion"`
 }

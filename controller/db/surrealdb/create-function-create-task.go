@@ -3,8 +3,10 @@ package surrealdb
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 
+	"github.com/alebaldissera/airone/controller/constants"
 	"github.com/alebaldissera/airone/controller/db"
 	"github.com/alebaldissera/airone/controller/types"
 	"github.com/alebaldissera/airone/controller/utils"
@@ -23,10 +25,16 @@ func (surreal *SurrealDBClient) CreateFunctionCreateTask(ctx context.Context, ta
 
 	// Checks if there is an on-the-fly task for the specified function name
 	// COMPLETED and FAILED states are the two possibile final states
+	query := fmt.Sprintf(
+		"SELECT * FROM create_function_task WHERE name = $functionName AND taskStatus NOT IN [\"%s\", \"%s\"]",
+		constants.FUNCTION_TASK_STATE_COMPLETED,
+		constants.FUNCTION_TASK_STATE_FAILED,
+	)
+
 	record, err := surrealdb.Query[[]SurrealDBCreateFunctionTask](
 		ctx,
 		surreal.DB,
-		"SELECT * FROM create_function_task WHERE name = $functionName AND taskStatus NOT IN [\"COMPLETED\", \"FAILED\"]",
+		query,
 		map[string]any{
 			"functionName": taskDescriptor.FunctionName,
 		})
@@ -52,13 +60,13 @@ func (surreal *SurrealDBClient) CreateFunctionCreateTask(ctx context.Context, ta
 	return res.ToGenericTask(), nil
 }
 
-func (surreal *SurrealDBClient) UpdateFunctionCreateTaskStatus(ctx context.Context, taskId, status string) (*types.CreateFunctionTask, error) {
+func (surreal *SurrealDBClient) UpdateFunctionCreateTaskStatus(ctx context.Context, taskId string, status types.CreateFunctionTaskStatus) (*types.CreateFunctionTask, error) {
 	ctx, span := tracer.Start(ctx, "update function create task status")
 	defer span.End()
 
 	span.SetAttributes(
 		attribute.String("taskId", taskId),
-		attribute.String("status", status),
+		attribute.String("status", string(status)),
 	)
 
 	// recordID := models.NewRecordID("create_function_task", taskId)

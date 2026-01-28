@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 
 	"github.com/alebaldissera/airone/controller/config"
+	"github.com/alebaldissera/airone/controller/constants"
 	"github.com/alebaldissera/airone/controller/db"
 	"github.com/alebaldissera/airone/controller/types"
 	"github.com/alebaldissera/airone/controller/utils"
@@ -21,13 +22,12 @@ import (
 	"github.com/docker/docker/client"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 var docker *client.Client
 
-const BUILD_TASK_BASE_PATH = "build"
-
-var tracer = otel.GetTracerProvider().Tracer("com.github.com/airone/controller/function-build")
+var tracer = otel.GetTracerProvider().Tracer(constants.OTEL_NAME + "function-build")
 
 func Init() {
 	d, err := client.NewClientWithOpts(client.FromEnv)
@@ -83,48 +83,40 @@ func createBuildContext(dir string) (io.Reader, error) {
 	return &buf, nil
 }
 
-func BuildFunction(buildTask types.CreateFunctionTask) {
-	ctx, span := tracer.Start(context.Background(), "building function")
-	defer span.End()
+func taskFailedHandle(ctx context.Context, span trace.Span, err error, taskId, message string) {
+	slog.ErrorContext(ctx, err.Error())
+	span.SetStatus(codes.Error, message)
+	db.Database.UpdateFunctionCreateTaskStatus(ctx, taskId, constants.FUNCTION_TASK_STATE_FAILED)
+}
 
-	_, err := db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "PREPARING")
-	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to update task status")
-		return
-	}
-
-	buildPath := path.Join(BUILD_TASK_BASE_PATH, buildTask.TaskId)
+func prepareFiles(ctx context.Context, span trace.Span, task types.CreateFunctionTask) (string, io.Reader, error) {
+	buildPath := path.Join(constants.BUILD_TASK_BASE_PATH, task.TaskId)
 	os.MkdirAll(buildPath, 0755)
 
 	// Unzip src file
-	err = utils.Unzip(buildTask.ZipPath, buildPath)
+	err := utils.Unzip(task.ZipPath, buildPath)
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to unzip the source")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
-		return
+		taskFailedHandle(ctx, span, err, task.TaskId, "unable to unzip the source")
+		return "", nil, err
 	}
 
 	err = utils.CopyFile("runtimes/nodejs/Dockerfile", filepath.Join(buildPath, "Dockerfile"))
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to copy dockerfile")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
-		return
+		taskFailedHandle(ctx, span, err, task.TaskId, "unable to copy dockerfile")
+		return "", nil, err
 	}
 
 	buildContext, err := createBuildContext(buildPath)
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to create build context")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
-		return
+		taskFailedHandle(ctx, span, err, task.TaskId, "unable to create build context")
+		return "", nil, err
 	}
 
-	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "BUILDING")
+	return buildPath, buildContext, nil
+}
 
-	imageTag := fmt.Sprintf("%s/functions/%s:%d", config.Config().Registry, buildTask.FunctionName, buildTask.FunctionVersion)
+func buildDockerImage(ctx context.Context, span trace.Span, task types.CreateFunctionTask, buildContext io.Reader) (string, error) {
+	imageTag := fmt.Sprintf("%s/functions/%s:%d", config.Config().Registry, task.FunctionName, task.FunctionVersion)
 	dockerRegistry := config.Config().Registry
 
 	buildOptions := build.ImageBuildOptions{
@@ -138,165 +130,124 @@ func BuildFunction(buildTask types.CreateFunctionTask) {
 
 	imageBuildResponse, err := docker.ImageBuild(ctx, buildContext, buildOptions)
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to build docker image")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
-		return
+		taskFailedHandle(ctx, span, err, task.TaskId, "unable to build docker image")
+		return "", err
 	}
 	defer imageBuildResponse.Body.Close()
-	_, err = io.Copy(os.Stdout, imageBuildResponse.Body)
+	_, err = io.Copy(io.Discard, imageBuildResponse.Body)
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to complete image building")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
-		return
+		taskFailedHandle(ctx, span, err, task.TaskId, "unable to complete image building")
+		return "", err
 	}
 
-	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "PUSHING")
+	return imageTag, nil
+}
 
+func pushDockerImage(ctx context.Context, span trace.Span, task types.CreateFunctionTask, imageTag string) error {
 	pushResponse, err := docker.ImagePush(ctx, imageTag, image.PushOptions{})
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to push image to repository")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
-		return
+		taskFailedHandle(ctx, span, err, task.TaskId, "unable to push image to repository")
+		return err
 	}
 	defer pushResponse.Close()
 
-	_, err = io.Copy(os.Stdout, pushResponse)
+	_, err = io.Copy(io.Discard, pushResponse)
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to complete upload image to registry")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
+		taskFailedHandle(ctx, span, err, task.TaskId, "unable to complete upload image to registry")
+		return err
+	}
+
+	return nil
+}
+
+func cleanup(ctx context.Context, span trace.Span, task types.CreateFunctionTask, buildPath string) {
+	// TODO: Refine the cleanup process, remove the local image and any other file remaining in the filesystem.
+	os.Remove(task.ZipPath)
+	os.Remove(task.TaskId)
+	os.RemoveAll(buildPath)
+}
+
+func BuildFunction(buildTask types.CreateFunctionTask) {
+	ctx, span := tracer.Start(context.Background(), "building function")
+	defer span.End()
+
+	_, err := db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, constants.FUNCTION_TASK_STATE_PREPARING)
+	if err != nil {
+		taskFailedHandle(ctx, span, err, buildTask.TaskId, "unable to update task status")
 		return
 	}
 
-	db.Database.CreateFunction(ctx, buildTask.BaseCreateFunctionTask, imageTag, "")
-	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "CLEANUP")
+	buildPath, buildContext, err := prepareFiles(ctx, span, buildTask)
+	if err != nil {
+		return
+	}
 
-	// TODO: Refine the cleanup process, remove the local image and any other file remaining in the filesystem.
-	os.Remove(buildTask.ZipPath)
-	os.Remove(buildTask.TaskId)
-	os.RemoveAll(buildPath)
+	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, constants.FUNCTION_TASK_STATE_BUILDING)
 
-	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "COMPLETED")
+	imageTag, err := buildDockerImage(ctx, span, buildTask, buildContext)
+	if err != nil {
+		return
+	}
+
+	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, constants.FUNCTION_TASK_STATE_PUSHING)
+
+	err = pushDockerImage(ctx, span, buildTask, imageTag)
+	if err != nil {
+		return
+	}
+
+	_, err = db.Database.CreateFunction(ctx, buildTask.BaseCreateFunctionTask, imageTag, "")
+	if err != nil {
+		taskFailedHandle(ctx, span, err, buildTask.TaskId, "unable to insert record into database")
+		return
+	}
+
+	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, constants.FUNCTION_TASK_STATE_CLEANUP)
+
+	cleanup(ctx, span, buildTask, buildPath)
+
+	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, constants.FUNCTION_TASK_STATE_COMPLETED)
 }
 
 func UpdateFunction(buildTask types.CreateFunctionTask) {
 	ctx, span := tracer.Start(context.Background(), "updating function")
 	defer span.End()
 
-	_, err := db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "PREPARING")
+	_, err := db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, constants.FUNCTION_TASK_STATE_PREPARING)
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to update task status")
+		taskFailedHandle(ctx, span, err, buildTask.TaskId, "unable to update task status")
 		return
 	}
 
-	buildPath := path.Join(BUILD_TASK_BASE_PATH, buildTask.TaskId)
-	os.MkdirAll(buildPath, 0755)
-
-	// Unzip src file
-	err = utils.Unzip(buildTask.ZipPath, buildPath)
+	buildPath, buildContext, err := prepareFiles(ctx, span, buildTask)
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to unzip the source")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
 		return
 	}
 
-	err = utils.CopyFile("runtimes/nodejs/Dockerfile", filepath.Join(buildPath, "Dockerfile"))
+	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, constants.FUNCTION_TASK_STATE_BUILDING)
+
+	imageTag, err := buildDockerImage(ctx, span, buildTask, buildContext)
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to copy dockerfile")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
 		return
 	}
 
-	buildContext, err := createBuildContext(buildPath)
+	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, constants.FUNCTION_TASK_STATE_PUSHING)
+
+	err = pushDockerImage(ctx, span, buildTask, imageTag)
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to create build context")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
-		return
-	}
-
-	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "BUILDING")
-
-	imageTag := fmt.Sprintf("%s/functions/%s:%d", config.Config().Registry, buildTask.FunctionName, buildTask.FunctionVersion)
-	dockerRegistry := config.Config().Registry
-
-	buildOptions := build.ImageBuildOptions{
-		Tags:       []string{imageTag},
-		Remove:     true,
-		Dockerfile: "Dockerfile",
-		BuildArgs: map[string]*string{
-			"DOCKER_REGISTRY": &dockerRegistry,
-		},
-	}
-
-	imageBuildResponse, err := docker.ImageBuild(ctx, buildContext, buildOptions)
-	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to build docker image")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
-		return
-	}
-	defer imageBuildResponse.Body.Close()
-	_, err = io.Copy(os.Stdout, imageBuildResponse.Body)
-	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to complete image building")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
-		return
-	}
-
-	// inspect, err := docker.ImageInspect(ctx, imageTag)
-	// if err != nil {
-	// 	slog.ErrorContext(ctx, err.Error())
-	// 	span.SetStatus(codes.Error, "unable to inspect image")
-	// 	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
-	// 	return
-	// }
-
-	// imageHash := inspect.Descriptor.Digest.String()
-
-	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "PUSHING")
-
-	pushResponse, err := docker.ImagePush(ctx, imageTag, image.PushOptions{})
-	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to push image to repository")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
-		return
-	}
-	defer pushResponse.Close()
-
-	_, err = io.Copy(os.Stdout, pushResponse)
-	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to complete upload image to registry")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
 		return
 	}
 
 	_, err = db.Database.UpdateFunction(ctx, buildTask, imageTag)
 
 	if err != nil {
-		slog.ErrorContext(ctx, err.Error())
-		span.SetStatus(codes.Error, "unable to push image to repository")
-		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
+		taskFailedHandle(ctx, span, err, buildTask.TaskId, "unable to push image to repository")
 		return
 	}
 
-	// TODO: update the db record to point to the latest image version and hash
-	// db.Database.CreateFunction(ctx, buildTask.BaseCreateFunctionTask, imageTag, imageHash)
-	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "CLEANUP")
+	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, constants.FUNCTION_TASK_STATE_CLEANUP)
 
-	// TODO: Refine the cleanup process, remove the local image and any other file remaining in the filesystem.
-	os.Remove(buildTask.ZipPath)
-	os.Remove(buildTask.TaskId)
-	os.RemoveAll(buildPath)
+	cleanup(ctx, span, buildTask, buildPath)
 
-	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "COMPLETED")
+	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, constants.FUNCTION_TASK_STATE_COMPLETED)
 }

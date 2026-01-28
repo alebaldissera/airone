@@ -159,13 +159,14 @@ func CreateFunction(res http.ResponseWriter, req *http.Request) {
 
 	// create task in database
 	task, err := db.Database.CreateFunctionCreateTask(ctx, types.BaseCreateFunctionTask{
-		TaskId:       taskUuid,
-		FunctionName: createDto.Name,
-		Memory:       createDto.Memory,
-		Timeout:      createDto.Timeout,
-		Runtime:      createDto.Runtime,
-		ZipPath:      zipFilePath,
-		TaskStatus:   "INITIALIZED",
+		TaskId:          taskUuid,
+		FunctionName:    createDto.Name,
+		Memory:          createDto.Memory,
+		Timeout:         createDto.Timeout,
+		Runtime:         createDto.Runtime,
+		ZipPath:         zipFilePath,
+		TaskStatus:      "INITIALIZED",
+		FunctionVersion: 0, // A create operation force the function version to 0
 	})
 
 	if err != nil && !errors.Is(err, db.RecordAlreadyExistsError) {
@@ -278,13 +279,14 @@ func UpdateFunctionCode(res http.ResponseWriter, req *http.Request) {
 
 	// create task in database
 	task, err := db.Database.CreateFunctionCreateTask(ctx, types.BaseCreateFunctionTask{
-		TaskId:       taskUuid,
-		FunctionName: functionManifest.Name,
-		Memory:       128, // TODO: change this with the value from the manifest when it will be added
-		Timeout:      functionManifest.Timeout,
-		Runtime:      "node:jod-0.0.0", // functionManifest.Runtime, TODO: update this when value available
-		ZipPath:      zipFilePath,
-		TaskStatus:   "INITIALIZED",
+		TaskId:          taskUuid,
+		FunctionName:    functionManifest.Name,
+		Memory:          128, // TODO: change this with the value from the manifest when it will be added
+		Timeout:         functionManifest.Timeout,
+		Runtime:         "node:jod-0.0.0", // functionManifest.Runtime, TODO: update this when value available
+		ZipPath:         zipFilePath,
+		TaskStatus:      "INITIALIZED",
+		FunctionVersion: functionManifest.Version + 1,
 	})
 
 	if err != nil && !errors.Is(err, db.RecordAlreadyExistsError) {

@@ -18,6 +18,8 @@ type BaseCreateFunctionTask struct {
 	ZipPath string `json:"zipPath"`
 	// Current task status
 	TaskStatus string `json:"taskStatus"`
+	// Function version, is the next function version, used by update tasks
+	FunctionVersion int `json:"functionVersion"`
 }
 
 // This structure contains a string serialized ID of the database record

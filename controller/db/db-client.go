@@ -14,9 +14,10 @@ type DBClient interface {
 	GetFunction(ctx context.Context, name string) (*functionmanifest.FunctionManifest, error)
 	// Create a function given the creation task and image data.
 	CreateFunction(ctx context.Context, taskDescriptor types.BaseCreateFunctionTask, imageName, imageHash string) (*functionmanifest.FunctionManifest, error)
-
 	// Delete a function.
 	DeleteFunction(ctx context.Context, functionName string) error
+	// Update a function
+	UpdateFunction(ctx context.Context, taskDescriptor types.CreateFunctionTask, imageName string) (*functionmanifest.FunctionManifest, error)
 
 	// Create a function creation task.
 	// A creation process is completely asynchronous and is tracked by a creation task

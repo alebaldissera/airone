@@ -21,10 +21,15 @@ func (surreal *SurrealDBClient) CreateFunctionCreateTask(ctx context.Context, ta
 
 	slog.DebugContext(ctx, string(utils.IgnoreError(json.Marshal(taskDescriptor))))
 
-	// Check if the function exists, otherwise the operation is an update
-	record, err := surrealdb.Query[[]SurrealDBCreateFunctionTask](ctx, surreal.DB, "SELECT * FROM create_function_task WHERE name = @functionName", map[string]any{
-		"functionName": taskDescriptor.FunctionName,
-	})
+	// Checks if there is an on-the-fly task for the specified function name
+	// COMPLETED and FAILED states are the two possibile final states
+	record, err := surrealdb.Query[[]SurrealDBCreateFunctionTask](
+		ctx,
+		surreal.DB,
+		"SELECT * FROM create_function_task WHERE name = $functionName AND taskStatus NOT IN [\"COMPLETED\", \"FAILED\"]",
+		map[string]any{
+			"functionName": taskDescriptor.FunctionName,
+		})
 
 	if err != nil {
 		slog.ErrorContext(ctx, err.Error())

@@ -20,6 +20,8 @@ func (db *SurrealDBClient) CreateFunction(ctx context.Context, taskDescriptor ty
 		Image:     imageName,
 		ImageHash: imageHash,
 		Timeout:   taskDescriptor.Timeout,
+		Version:   taskDescriptor.FunctionVersion,
+		Memory:    taskDescriptor.Memory,
 	}
 
 	recordId := models.NewRecordID("functions", taskDescriptor.FunctionName)

@@ -124,7 +124,7 @@ func BuildFunction(buildTask types.CreateFunctionTask) {
 
 	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "BUILDING")
 
-	imageTag := fmt.Sprintf("%s/functions/%s:latest", config.Config().Registry, buildTask.FunctionName)
+	imageTag := fmt.Sprintf("%s/functions/%s:%d", config.Config().Registry, buildTask.FunctionName, buildTask.FunctionVersion)
 	dockerRegistry := config.Config().Registry
 
 	buildOptions := build.ImageBuildOptions{
@@ -223,7 +223,7 @@ func UpdateFunction(buildTask types.CreateFunctionTask) {
 
 	db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "BUILDING")
 
-	imageTag := fmt.Sprintf("%s/functions/%s:latest", config.Config().Registry, buildTask.FunctionName)
+	imageTag := fmt.Sprintf("%s/functions/%s:%d", config.Config().Registry, buildTask.FunctionName, buildTask.FunctionVersion)
 	dockerRegistry := config.Config().Registry
 
 	buildOptions := build.ImageBuildOptions{
@@ -276,6 +276,15 @@ func UpdateFunction(buildTask types.CreateFunctionTask) {
 	if err != nil {
 		slog.ErrorContext(ctx, err.Error())
 		span.SetStatus(codes.Error, "unable to complete upload image to registry")
+		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
+		return
+	}
+
+	_, err = db.Database.UpdateFunction(ctx, buildTask, imageTag)
+
+	if err != nil {
+		slog.ErrorContext(ctx, err.Error())
+		span.SetStatus(codes.Error, "unable to push image to repository")
 		db.Database.UpdateFunctionCreateTaskStatus(ctx, buildTask.TaskId, "FAILED")
 		return
 	}
